@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.1-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -788,7 +788,9 @@ function bookingRecord(candidate,settings){
     staffId:String(candidate.staffId||''),date:candidate.date,start,end:minsToTime(timeToMinutes(start)+duration),duration,
     bufferMinutes:s.bufferMinutes,serviceIds:candidate.serviceIds||[],item:String(candidate.item||''),serviceType:String(candidate.serviceType||''),
     remarks:String(candidate.remarks||''),source:String(candidate.source||'web-test'),status:String(candidate.status||'confirmed'),
-    holdExpiresAt:candidate.holdExpiresAt||null,createdAt:candidate.createdAt||Date.now(),updatedAt:Date.now()};
+    holdExpiresAt:candidate.holdExpiresAt||null,createdAt:candidate.createdAt||Date.now(),updatedAt:Date.now(),
+    sourceKey:String(candidate.sourceKey||''),deposit:parseInt(candidate.deposit,10)||0,
+    unassigned:!!candidate.unassigned,originalTitle:String(candidate.originalTitle||'')};
 }
 // Firebase transaction：喺同一個月份節點內再驗證先寫入，兩個客人同時搶同一位只會一個成功。
 // 限制：排班/設定係交易外讀入，交易只保證預約之間唔撞；無 Auth 時亦唔係保安邊界。
@@ -860,7 +862,7 @@ function updateBookingStatus(database,booking,status,extra){
 }
 
 function migrateOverrides(overrides){ const r={}; if(!overrides||typeof overrides!=='object')return r; Object.keys(overrides).forEach(d=>{ r[d]=migrateDayOverride(overrides[d]); }); return r; }
-// ===== V12.4 共用登入 session（排班/預約/後台三頁共用）=====
+// ===== V12.4.1 共用登入 session（排班/預約/後台三頁共用）=====
 // 以前登入狀態只存喺頁面記憶體（state.currentRole），一跳去另一頁就無咗，
 // 返嚟排班頁要重新登入。而家存 localStorage，12 小時內跳頁/重開都保持登入；
 // 只有撳「安全登出」或者過期先清除。⚠️ 前端 session 只係方便，唔係真保安
@@ -894,7 +896,7 @@ function clearLoginSession(storage){
   try{ if(global.sessionStorage){ global.sessionStorage.removeItem(ADMIN_FLAG_KEY); global.sessionStorage.removeItem('admin_test_ok'); } }catch(e){}
 }
 
-// ===== V12.4 正式版資料匯入測試區：純映射邏輯（可測試）=====
+// ===== V12.4.1 正式版資料匯入測試區：純映射邏輯（可測試）=====
 // 只讀正式版 v8_*、只寫測試區 v12test_*。員工店舖同手動微調做五店→三店遷移；
 // 所有密碼欄位一律剔除，唔會將正式版密碼複製入公開可讀嘅測試區；
 // 測試版管理員密碼保留 Chan 喺測試版設定嗰個。
@@ -967,13 +969,187 @@ function buildProductionImport(source, currentTestSettings){
     blockReason: blocked ? '正式版' + missing.join('同') + '資料讀唔到或者係空，為免部分匯入令測試區資料不一致，已取消匯入。' : '' };
 }
 
+// ===== V12.4.1 提醒事項預約匯入：解析 + 分店推算（純邏輯，可測試）=====
+// Chan 規則：提醒文字有員工名 = 指定師傅，分店 = 師傅嗰日當值分店（排班推算）；
+// 無員工名 = 待安排，預設 G38A；5–8 位數字 = 客人電話（可為尾數）；
+// 要求/喜好/定金保留喺備註。顧客資料只經匯入 JSON 入測試區，唔寫入代碼。
+const UNASSIGNED_STAFF = '待安排';
+const REMINDER_TECH_ALIASES = { luica:'Lucia', lucia:'Lucia', alice:'ALICE', cici:'Cici', tt:'TT', ruby:'RUBY', jackie:'Jackie', amy:'AMY' };
+function reminderSourceKey(item, suffix){
+  const base = String(item && item.sourceKey || ((item&&item.date||'')+'-'+(item&&item.time||'')+'-'+(item&&item.title||'')));
+  return suffix ? base + '#' + suffix : base;
+}
+function parseReminderItem(item, employeesInput, settings){
+  const title = String(item && item.title || '').trim();
+  const date = String(item && item.date || '').trim();
+  const start = extractTime(item && item.time) || '';
+  const employees = migrateEmployees(employeesInput || []);
+  const warnings = [];
+  if(!parseDate(date)) warnings.push('日期唔啱');
+  if(!start) warnings.push('時間唔啱');
+  // 電話：5–8 位數字（定金金額唔計）；取最長一組
+  const titleClean = title.replace(/\d+月\d+日/g,' ').replace(/於\s*\d{1,2}:\d{2}/g,' ');
+  const depositM = titleClean.match(/已收定金[^0-9]*(\d+)/);
+  const deposit = depositM ? parseInt(depositM[1],10) : 0;
+  const nums = (titleClean.match(/\d{5,8}/g) || []).filter(n => !(deposit && n === String(deposit)));
+  const phone = nums.length ? nums.sort((a,b)=>b.length-a.length)[0] : '';
+  // 指定師傅：員工名單入面嘅名出現喺標題（英文名大小寫不分）+ 別名 luica→Lucia
+  const found = [];
+  const lower = title.toLowerCase();
+  employees.forEach(e=>{
+    const name = e.name; if(!name) return;
+    if(title.includes(name) || lower.includes(name.toLowerCase())) found.push(name);
+  });
+  Object.keys(REMINDER_TECH_ALIASES).forEach(alias=>{
+    if(lower.includes(alias)){
+      const canon = REMINDER_TECH_ALIASES[alias];
+      const emp = employees.find(e=>e.name.toLowerCase()===canon.toLowerCase());
+      const name = emp ? emp.name : canon;
+      if(!found.includes(name)) found.push(name);
+      if(alias==='luica') warnings.push('標題寫「luica」，推測係 Lucia，請確認');
+    }
+  });
+  // 服務判斷
+  const isLash = /眼睫毛|睫毛/.test(title);
+  const isBrow = /眉毛|霧眉|紋眉/.test(title);
+  const handFoot = /手[，,、\s]*腳|手脚|手腳/.test(title);
+  let serviceIds, serviceLabel;
+  if(isLash){ serviceIds=['lash_1']; serviceLabel = /補睫毛/.test(title) ? '補睫毛（以日式單根美睫時長計，待確認）' : '眼睫毛'; }
+  else if(isBrow){ serviceIds=['brow_1']; serviceLabel='眉毛'; }
+  else if(handFoot && found.length<2){ serviceIds=['h_base_1','f_base_1']; serviceLabel='手＋腳指甲'; }
+  else { serviceIds=['h_base_1']; serviceLabel='指甲'; }
+  // 顧客名：剔除師傅名、電話、服務字眼、定金字眼後剩低嘅文字
+  let cust = titleClean;
+  found.forEach(n=>{ cust = cust.split(n).join(' '); cust = cust.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),' '); });
+  cust = cust.replace(/luica/gi,' ').replace(/\d{5,8}/g,' ')
+    .replace(/已收定金[^0-9]*\d+/g,' ').replace(/新年/g,' ')
+    .replace(/指甲|眼睫毛|補睫毛|眉毛|手脚|手腳|三位/g,' ')
+    .replace(/[，。,.、·:：;；\-—]/g,' ').replace(/\s+/g,' ').trim();
+  // 已知顧客名優先保留；「英文/靈/要牢固」等屬備註唔係人名
+  const noteWords = [];
+  ['英文','要牢固','靈'].forEach(w=>{ if(cust.includes(w)){ noteWords.push(w==='英文'?'英文（可能客人講英文，待確認）':w); cust=cust.split(w).join(' ').replace(/\s+/g,' ').trim(); } });
+  cust = cust.replace(/(^|\s)(手|腳|做)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+  if(/^(jk)(\s+jk)+$/i.test(cust)) cust='JK';
+  if(/^jk$/i.test(cust)) cust='JK';
+  if(/^kk$/i.test(cust)) cust='KK';
+  if(/^sunny$/i.test(cust)) cust='Sunny';
+  const remarksParts = ['提醒事項原文：「'+title+'」'];
+  if(noteWords.length) remarksParts.push('注意事項：'+noteWords.join('、'));
+  if(deposit) remarksParts.push('已收定金現金 '+deposit);
+  if(phone && phone.length<8) remarksParts.push('電話為尾數 '+phone+'（非完整號碼）');
+  const base = { date, start, customer:cust, phone, deposit, serviceLabel,
+    remarks:remarksParts.join('；'), originalTitle:title, warnings };
+  const mk = (staffName, svcIds, label, suffix, extraWarn) => Object.assign({}, base, {
+    staffName: staffName || UNASSIGNED_STAFF, unassigned: !staffName,
+    serviceIds: svcIds, serviceLabel: label || serviceLabel,
+    duration: serviceDuration(svcIds, settings) || 60,
+    sourceKey: reminderSourceKey(item, suffix),
+    warnings: warnings.concat(extraWarn||[]) });
+  // 三位三師傅（例：Lucia 二妹Alice 指甲三位）→ 三筆連結預約
+  if(/三位/.test(title) && found.length>=2){
+    return found.map((n,i)=>mk(n,['h_base_1'],'指甲','p'+(i+1),
+      ['三位客人同行：已拆做 '+found.length+' 筆，各跟指定師傅分店；如三位要同一間店請喺後台調整']));
+  }
+  // 手腳分兩位師傅（例：指甲Cici 手，腳Alice）→ 兩筆同時間
+  if(handFoot && found.length>=2){
+    const handM = title.match(new RegExp('(' + found.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|') + ')\\s*手','i'));
+    const footM = title.match(/腳\s*([A-Za-z\u4e00-\u9fff]+)/);
+    let handTech = found[0], footTech = found[1];
+    if(handM){ const h=found.find(n=>n.toLowerCase()===handM[1].toLowerCase()); if(h){ handTech=h; footTech=found.find(n=>n!==h)||footTech; } }
+    if(footM){ const f=found.find(n=>footM[1].toLowerCase().startsWith(n.toLowerCase())); if(f && f!==handTech) footTech=f; }
+    const warn=['手腳由兩位師傅同時間做（假設同時進行；如係順序做請喺後台改時間）'];
+    return [mk(handTech,['h_base_1'],'手部指甲','hand',warn), mk(footTech,['f_base_1'],'腳部指甲','foot',warn)];
+  }
+  if(found.length===1) return [mk(found[0], serviceIds, serviceLabel, '')];
+  if(found.length>1){
+    return [mk(found[0], serviceIds, serviceLabel, '', ['標題出現多位師傅（'+found.join('、')+'），暫指定 '+found[0]+'，請確認'])];
+  }
+  return [mk('', serviceIds, serviceLabel, '', [])];
+}
+// 分店推算：指定師傅跟嗰日排班；待安排預設 G38A。context: {employees,holidays,overrides,settings,existingBookings}
+function resolveReminderBookings(items, context){
+  context = context || {};
+  const settings = mergeSettings(context.settings);
+  const employees = migrateEmployees(context.employees || []);
+  const existingKeys = new Set((context.existingBookings||[]).map(b=>b.sourceKey).filter(Boolean));
+  const out = [];
+  (items||[]).forEach(item=>{
+    parseReminderItem(item, employees, settings).forEach(b=>{
+      const warnings = b.warnings.slice();
+      let shop = 'G38A';
+      if(b.unassigned){ warnings.push('無指定師傅：待安排，預設 G38A'); }
+      else {
+        const emp = employees.find(e=>e.name===b.staffName);
+        if(!emp){ warnings.push('師傅「'+b.staffName+'」唔喺員工名單，暫預設 G38A，請確認'); }
+        else {
+          const sched = computeSchedule(b.date, employees, context.holidays||{}, context.overrides||{});
+          const a = sched.assignments.find(x=>x.name===b.staffName);
+          if(!a) warnings.push('師傅 '+b.staffName+' 嗰日無排班（可能放假/微調移走），暫預設 G38A，請確認');
+          else {
+            shop = a.shop;
+            if(a.onLeave) warnings.push('⚠️ 師傅 '+b.staffName+' 嗰日放假');
+            if(emp.role==='學徒') warnings.push('⚠️ 指定嘅係學徒，唔可以獨立接預約');
+          }
+        }
+      }
+      const startM = timeToMinutes(b.start||'0:00'), endM = startM + b.duration;
+      if(b.start && startM < timeToMinutes(settings.openTime)) warnings.push('早過營業時間 '+settings.openTime);
+      if(b.start && endM > timeToMinutes(settings.closeTime)) warnings.push('服務會過營業結束 '+settings.closeTime);
+      const duplicate = existingKeys.has(b.sourceKey);
+      if(duplicate) warnings.push('已匯入過（重複匯入會自動跳過）');
+      out.push(Object.assign({}, b, { shop, end: minsToTime(endM), warnings, duplicate }));
+    });
+  });
+  // 同組多師傅分店唔同要 flag
+  const groups = {};
+  out.forEach(b=>{ const g=b.sourceKey.split('#')[0]; (groups[g]=groups[g]||[]).push(b); });
+  Object.values(groups).forEach(list=>{
+    const shops = [...new Set(list.map(x=>x.shop))];
+    if(list.length>1 && shops.length>1) list.forEach(b=>b.warnings.push('⚠️ 同組預約分店唔同（'+shops.join(' / ')+'），請確認客人係咪要分開去'));
+  });
+  return out.sort((a,b)=>(a.date+a.start+a.staffName).localeCompare(b.date+b.start+b.staffName));
+}
+// 寫入：按月 transaction，sourceKey 去重；只寫 v12test_bookings。
+function importReminderBookings(database, resolved, settings){
+  const byMonth = {};
+  (resolved||[]).filter(b=>!b.duplicate).forEach(b=>{
+    const p = parseDate(b.date); if(!p) return;
+    (byMonth[p.monthKey]=byMonth[p.monthKey]||[]).push(Object.assign({}, b, {monthKey:p.monthKey, dayKey:p.dayKey}));
+  });
+  const months = Object.keys(byMonth);
+  let imported = 0, skipped = (resolved||[]).filter(b=>b.duplicate).length;
+  const run = i => {
+    if(i>=months.length) return Promise.resolve({ok:true, imported, skipped});
+    const mk2 = months[i];
+    const ref = database.ref(DB_PREFIX+'bookings/'+mk2);
+    return ref.transaction(current=>{
+      const flat = flattenBookings(current||{}, mk2);
+      const keys = new Set(flat.map(x=>x.sourceKey).filter(Boolean));
+      const next = current && typeof current==='object' ? JSON.parse(JSON.stringify(current)) : {};
+      byMonth[mk2].forEach(b=>{
+        if(keys.has(b.sourceKey)){ skipped++; return; }
+        const id = 'rem_' + b.sourceKey.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80);
+        next[b.staffName] = next[b.staffName]||{};
+        next[b.staffName][b.dayKey] = next[b.staffName][b.dayKey]||{};
+        if(next[b.staffName][b.dayKey][id]){ skipped++; return; }
+        next[b.staffName][b.dayKey][id] = bookingRecord(Object.assign({}, b, {
+          item:b.serviceLabel, serviceType:(b.serviceIds[0]||'').startsWith('lash')?'lash':(b.serviceIds[0]||'').startsWith('brow')?'brows':'nail',
+          source:'reminders-import', status:'confirmed'}), settings);
+        imported++;
+      });
+      return next;
+    }).then(()=>run(i+1));
+  };
+  return run(0);
+}
+
 global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,DEFAULT_BOOKING_SETTINGS,DEFAULT_SERVICES,
  migrateShopName,migratePShops,eligibleShops,normalizeName,normalizeRole,normalizeHolidays,normalizeTimesString,migrateEmployees,
  migrateDayOverride,escapeHtml,computeTechTargets,parseEmployeeTimes,timeToMinutes,minsToTime,extractTime,parseDate,formatDate,addDays,
  mergeSettings,servicesWithSettings,serviceDuration,employeeCanDo,computeSchedule,flattenBookings,normalizeStatus,isActiveBooking,
  validateCandidate,findAvailableSlots,summarizeBookingsByShop,bookingRecord,createBookingAtomic,updateBookingStatus,
  hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
- confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,
+ confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
  SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);

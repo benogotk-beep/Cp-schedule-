@@ -92,7 +92,7 @@ body.is-manager .slot-box { cursor: grab; }
   .manual-name-select { font-size: 12px; }
 }
 
-/* V12.4 L1：觸控目標加大（主要操作 40-44px）+ 放假表草稿狀態 */
+/* V12.4.1 L1：觸控目標加大（主要操作 40-44px）+ 放假表草稿狀態 */
 .btn { min-height: 40px; padding: 8px 14px; }
 .btn-del { min-height: 36px; padding: 6px 10px; }
 .btn-reset, .btn-invert, .btn-filter { min-height: 40px; padding: 8px 14px; }

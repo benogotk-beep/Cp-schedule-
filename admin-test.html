@@ -8,7 +8,7 @@
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.4"></script>
+    <script src="shared-test.js?v=12.4.1"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -68,14 +68,14 @@
       });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.1 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.1-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -112,6 +112,18 @@
         </div>
         <button class="bg-pink-700 text-white font-bold px-5 py-3 rounded-xl mt-4" onclick="createManualBooking()">檢查空檔並建立預約</button>
         <div id="manual-msg" class="text-sm font-bold mt-3"></div>
+      </details>
+      <details class="mt-4 border rounded-2xl p-4 bg-amber-50">
+        <summary class="font-extrabold text-pink-900 cursor-pointer">📥 匯入提醒事項預約（Apple Reminders）</summary>
+        <p class="text-xs text-gray-600 mt-3">揀匯入 JSON 檔（或貼上內容）→ 睇預覽（日期／顧客／電話／服務／師傅／推算分店／警告）→ 確認先寫入測試區。指定師傅跟嗰日排班分店；無指定師傅係「待安排」預設 G38A，之後可撳「安排師傅」。重複匯入會自動跳過。建議先喺排班頁匯入正式版資料，推算分店先準。</p>
+        <div class="flex flex-col md:flex-row gap-3 mt-3">
+          <input id="reminders-import-file" type="file" accept=".json,application/json" class="border rounded-xl p-3 bg-white flex-1">
+          <button class="bg-amber-600 text-white font-bold px-5 py-3 rounded-xl" onclick="previewRemindersImport()">👀 預覽匯入</button>
+        </div>
+        <textarea id="reminders-import-text" rows="3" class="w-full border rounded-xl p-3 mt-3 text-xs" placeholder="或者貼上匯入 JSON 內容"></textarea>
+        <div id="reminders-import-preview" class="mt-3 overflow-x-auto"></div>
+        <button id="reminders-import-confirm" class="bg-pink-700 text-white font-bold px-5 py-3 rounded-xl mt-3 hidden" onclick="confirmRemindersImport()">✅ 確認匯入到測試區</button>
+        <div id="reminders-import-msg" class="text-sm font-bold mt-3"></div>
       </details>
       <details class="mt-4 border rounded-2xl p-4">
         <summary class="font-extrabold text-pink-900 cursor-pointer">⚙️ 整合設定（座位／時間／WhatsApp／服務時長）</summary>
@@ -581,6 +593,7 @@
             if (action === 'cancel-upcoming') cancelUpcomingBooking(btn.getAttribute('data-key'));
             else if (action === 'cancel-integrated') cancelIntegratedBooking(btn.getAttribute('data-key'));
             else if (action === 'reschedule') rescheduleBooking(btn.getAttribute('data-key'));
+            else if (action === 'assign-staff') assignBookingStaff(btn.getAttribute('data-key'));
             else if (action === 'crm-copy') copyCrmPhone(btn.getAttribute('data-phone'));
             else if (action === 'crm-edit') openCRMModal(btn.getAttribute('data-phone'));
             else if (action === 'delete-row') { var tr = btn.closest('tr'); if (tr) { tr.remove(); dirty.staff = true; } }
@@ -1394,10 +1407,12 @@
                 '<div class="border-b py-2 text-sm">' +
                 (searching || !b.shop ? '<span class="font-bold text-gray-500">' + esc(b.date) + '</span> ' : '') +
                 '<b>' + esc(b.start) + '–' + esc(b.end) + '</b> ' + esc(b.customer) + '<br>' +
-                '<span class="text-gray-600">' + esc(b.staffName) + '｜' + esc(b.item || b.serviceType || '') + '｜' + esc(b.phone) + '</span><br>' +
+                '<span class="text-gray-600">' + esc(b.staffName) + '｜' + esc(b.item || b.serviceType || '') + '｜' + esc(b.phone) + (b.deposit ? '｜定金 ' + esc(b.deposit) : '') + '</span><br>' +
+                (b.remarks ? '<span class="text-xs text-gray-500">' + esc(b.remarks) + '</span><br>' : '') +
                 '<span class="text-xs font-bold ' + (b.statusNormalized === 'held' ? 'text-amber-600' : 'text-emerald-600') + '">' +
                 (b.statusNormalized === 'held' ? '⏳ 預留中' : '✅ 已確認') + '</span>' +
                 '<div class="flex gap-2 mt-2">' +
+                ((b.unassigned || b.staffName === '待安排') ? '<button class="bg-amber-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="assign-staff" data-key="' + esc(bookingKey(b)) + '">安排師傅</button>' : '') +
                 '<button class="bg-blue-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="reschedule" data-key="' + esc(bookingKey(b)) + '">改期</button>' +
                 '<button class="bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="cancel-integrated" data-key="' + esc(bookingKey(b)) + '">取消</button>' +
                 '</div></div>';
@@ -1506,6 +1521,130 @@
                 showToast('已改期');
                 loadEverything();
             } catch (err) { alert('改期失敗：' + errText(err) + '\n舊預約無改動（除非上面另有說明）。'); }
+        }
+        // ===== V12.4.1 匯入提醒事項預約 =====
+        var remindersImportResolved = null;
+        async function readRemindersImportItems() {
+            var text = (document.getElementById('reminders-import-text').value || '').trim();
+            var fileEl = document.getElementById('reminders-import-file');
+            if (!text && fileEl && fileEl.files && fileEl.files[0]) text = await fileEl.files[0].text();
+            if (!text) throw new Error('請先揀匯入 JSON 檔，或者貼上 JSON 內容。');
+            var data = JSON.parse(text);
+            var items = Array.isArray(data) ? data : data.items;
+            if (!Array.isArray(items) || !items.length) throw new Error('JSON 入面搵唔到 items 預約清單。');
+            return items;
+        }
+        async function previewRemindersImport() {
+            if (!requireManager('匯入提醒事項預約')) return;
+            var msg = document.getElementById('reminders-import-msg');
+            var box = document.getElementById('reminders-import-preview');
+            var confirmBtn = document.getElementById('reminders-import-confirm');
+            msg.textContent = '讀取緊員工／假期／微調／現有預約，推算分店…';
+            try {
+                var items = await readRemindersImportItems();
+                var months = [...new Set(items.map(function (i) { return String(i.date || '').slice(0, 7); }).filter(function (m) { return /^\d{4}-\d{2}$/.test(m); }))];
+                var read = async function (path) {
+                    var snap = await withTimeout(dbRef(path).once('value'), 10000, path);
+                    return snap.exists() ? snap.val() : null;
+                };
+                var emp = await read('employees');
+                var existing = [];
+                for (var mi = 0; mi < months.length; mi++) {
+                    existing = existing.concat(C.flattenBookings((await read('bookings/' + months[mi])) || {}, months[mi]));
+                }
+                // 逐月讀假期/微調推算分店（指定師傅跟嗰日當值分店）
+                var resolved = [];
+                for (var mj = 0; mj < months.length; mj++) {
+                    var mk3 = months[mj];
+                    var holM = (await read('holidays/' + mk3)) || {};
+                    var ovrM = (await read('overrides/' + mk3)) || {};
+                    var monthItems = items.filter(function (i) { return String(i.date || '').slice(0, 7) === mk3; });
+                    resolved = resolved.concat(C.resolveReminderBookings(monthItems, {
+                        employees: emp || [], holidays: holM, overrides: ovrM,
+                        settings: bookingSettings, existingBookings: existing
+                    }));
+                }
+                resolved.sort(function (a, b) { return (a.date + a.start + a.staffName).localeCompare(b.date + b.start + b.staffName); });
+                remindersImportResolved = resolved;
+                var empCount = C.migrateEmployees(emp || []).length;
+                var head = '<p class="text-sm font-bold mb-2">預覽：' + items.length + ' 項提醒 → ' + resolved.length + ' 筆預約' +
+                    '（待安排 ' + resolved.filter(function (b) { return b.unassigned; }).length + ' 筆；已匯入跳過 ' +
+                    resolved.filter(function (b) { return b.duplicate; }).length + ' 筆）' +
+                    (empCount ? '' : '<br><span class="text-red-700">⚠️ 測試區未有員工資料，分店推算唔準，請先喺排班頁匯入正式版資料。</span>') + '</p>';
+                box.innerHTML = head + '<table class="w-full text-xs border-collapse bg-white"><thead><tr class="bg-pink-100">' +
+                    ['日期時間','顧客','電話','服務','師傅','分店','備註／警告'].map(function (h) { return '<th class="border p-2 text-left">' + h + '</th>'; }).join('') +
+                    '</tr></thead><tbody>' + resolved.map(function (b) {
+                        return '<tr class="' + (b.duplicate ? 'opacity-50' : '') + '">' +
+                            '<td class="border p-2 whitespace-nowrap">' + esc(b.date) + ' ' + esc(b.start) + '–' + esc(b.end) + '</td>' +
+                            '<td class="border p-2">' + esc(b.customer || '（無名）') + '</td>' +
+                            '<td class="border p-2">' + esc(b.phone || '—') + '</td>' +
+                            '<td class="border p-2">' + esc(b.serviceLabel) + '（' + esc(b.duration) + '分鐘）</td>' +
+                            '<td class="border p-2">' + (b.unassigned ? '<b class="text-amber-700">待安排</b>' : esc(b.staffName)) + '</td>' +
+                            '<td class="border p-2 font-bold">' + esc(b.shop) + '</td>' +
+                            '<td class="border p-2">' + esc(b.remarks) + (b.warnings.length ? '<br><span class="text-amber-700 font-bold">' + esc(b.warnings.join('；')) + '</span>' : '') + '</td></tr>';
+                    }).join('') + '</tbody></table>';
+                confirmBtn.classList.toggle('hidden', !resolved.some(function (b) { return !b.duplicate; }));
+                msg.textContent = '預覽完成，未寫入任何資料。確認無誤先撳「確認匯入」。';
+            } catch (err) {
+                remindersImportResolved = null;
+                confirmBtn.classList.add('hidden');
+                msg.textContent = '❌ 預覽失敗：' + errText(err);
+            }
+        }
+        async function confirmRemindersImport() {
+            if (!requireManager('匯入提醒事項預約')) return;
+            var msg = document.getElementById('reminders-import-msg');
+            if (!remindersImportResolved || !remindersImportResolved.length) { msg.textContent = '請先預覽。'; return; }
+            var n = remindersImportResolved.filter(function (b) { return !b.duplicate; }).length;
+            if (!confirm('確定匯入 ' + n + ' 筆預約到測試區？只寫測試區，正式資料唔受影響。')) return;
+            msg.textContent = '匯入緊…';
+            try {
+                var res = await withTimeout(C.importReminderBookings(database, remindersImportResolved, bookingSettings), 30000, '匯入提醒事項預約');
+                msg.textContent = '✅ 匯入完成：新增 ' + res.imported + ' 筆，跳過重複 ' + res.skipped + ' 筆。';
+                showToast('提醒事項預約已匯入測試區');
+                remindersImportResolved = null;
+                document.getElementById('reminders-import-confirm').classList.add('hidden');
+                loadEverything();
+            } catch (err) { msg.textContent = '❌ 匯入失敗：' + errText(err) + '（可重新預覽再試，重複匯入會自動跳過已入嘅）'; }
+        }
+        async function assignBookingStaff(key) {
+            if (!requireManager('安排師傅')) return;
+            var b = findIntegratedBooking(key);
+            if (!b) { alert('搵唔到呢筆預約，請重新整理。'); return; }
+            var staff = prompt('安排邊位師傅？（分店會跟師傅嗰日當值分店）', '');
+            if (!staff || !staff.trim()) return;
+            staff = staff.trim();
+            try {
+                var ctx = await fetchContextForDate(b.date);
+                var sched = C.computeSchedule(b.date, ctx.employees, ctx.holidays, ctx.overrides);
+                var a = sched.assignments.find(function (x) { return x.name === staff; });
+                if (!a) { alert('師傅 ' + staff + ' 嗰日無排班（可能放假），未安排。'); return; }
+                if (a.onLeave) { alert('師傅 ' + staff + ' 嗰日放假，未安排。'); return; }
+                var cand = { shop: a.shop, staffName: staff, date: b.date, start: b.start, duration: b.duration,
+                    serviceIds: b.serviceIds || [], item: b.item, serviceType: b.serviceType, customer: b.customer,
+                    phone: b.phone, remarks: b.remarks, source: b.source || 'reminders-import', status: 'confirmed',
+                    sourceKey: b.sourceKey || '', deposit: b.deposit || 0, originalTitle: b.originalTitle || '', allowPast: true };
+                var excludeRef = { id: b.id, staffName: b.staffName, dayKey: b.dayKey, monthKey: b.monthKey };
+                var checkCtx = Object.assign({}, ctx, { bookings: ctx.bookings.filter(function (x) { return bookingKey(x) !== bookingKey(b); }) });
+                var v = C.validateCandidate(checkCtx, cand, excludeRef);
+                // 電話尾數唔係完整號碼，唔好俾電話格式擋住安排
+                var reasons = v.reasons.filter(function (r) { return r.indexOf('電話') < 0; });
+                if (reasons.length) { alert('安排唔到：\n' + reasons.join('\n')); return; }
+                var res = await withTimeout(C.createBookingAtomic(database, Object.assign({}, checkCtx, { bookings: checkCtx.bookings.map(function (x) {
+                    return (b.phone && C.normalizePhone(x.phone) === C.normalizePhone(b.phone)) ? Object.assign({}, x, { phone: '' }) : x;
+                }) }), Object.assign({}, cand, { phone: '' }), excludeRef), 15000, '安排師傅');
+                if (!res.ok) { alert('安排唔到：\n' + (res.reasons || []).join('\n')); return; }
+                // 補返電話尾數同取消舊待安排筆
+                var newB = { monthKey: res.monthKey, staffName: staff, dayKey: res.dayKey, id: res.id };
+                try {
+                    await withTimeout(dbRef('bookings/' + res.monthKey + '/' + staff + '/' + res.dayKey + '/' + res.id).update({ phone: b.phone || '', phoneLast4: String(b.phone || '').slice(-4) }), 10000, '補電話');
+                    await withTimeout(C.updateBookingStatus(database, b, 'cancelled', { holdExpiresAt: null, assignedTo: res.id }), 10000, '取消待安排');
+                } catch (e2) {
+                    alert('⚠️ 已安排 ' + staff + '（' + a.shop + '），但清理舊待安排紀錄失敗：' + errText(e2) + '。請喺看板手動取消舊嗰筆「待安排」。');
+                }
+                showToast('已安排 ' + staff + '（' + a.shop + '）');
+                loadEverything();
+            } catch (err) { alert('安排師傅失敗：' + errText(err)); }
         }
         function populateManualForm(employees) {
             if (!C) return;

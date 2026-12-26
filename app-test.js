@@ -1,5 +1,5 @@
 /**
-* 🔮 分店智能排班系統 V12.4-三店測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 分店智能排班系統 V12.4.1-三店測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "分店智能排班系統 V12.4-三店測試版",
+webTitle: "分店智能排班系統 V12.4.1-三店測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -47,7 +47,7 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4-三店測試版";
+const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.1-三店測試版";
 const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
@@ -480,7 +480,7 @@ holidaysDraftBase = JSON.parse(JSON.stringify(window.state.holidays || {}));
 window.__noteDrafts = {};
 };
 window.isSettingsLoaded = function() { return !!cloudLoads.cfg; };
-// V12.4 設定載入狀態機：pending / loaded（有設定）/ empty（確認未設定）/ error / timeout
+// V12.4.1 設定載入狀態機：pending / loaded（有設定）/ empty（確認未設定）/ error / timeout
 // 以前所有 listener 都無 error callback：讀取被拒（例如 Firebase Rules 未開放 v12test_*）
 // 或者網絡失敗時，cloudLoads.cfg 永遠唔會變 true，首次設定就無限卡喺「正在載入設定」。
 window.settingsLoadState = 'pending';
@@ -2447,7 +2447,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4-三店測試版',
+        backupVersion: 'V12.4.1-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,
@@ -2576,7 +2576,7 @@ function restoreFromTimeCapsule(event) {
 
 // 頁面加載啟動引擎
 
-// ===== V12.4 匯入正式版資料到測試區（管理員專屬）=====
+// ===== V12.4.1 匯入正式版資料到測試區（管理員專屬）=====
 // 只讀正式版 v8_* 節點、只寫測試區 v12test_*；永遠唔會寫入正式版。
 // 員工店舖/手動微調做五店→三店遷移；所有密碼欄位剔除，唔複製正式版密碼入測試區；
 // 測試版管理員密碼保留 Chan 喺測試版設定嗰個。某個節點讀取被拒會報告並繼續其他節點；
