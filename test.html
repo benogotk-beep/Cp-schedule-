@@ -2,9 +2,12 @@
 <html lang="zh-HK">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title id="web-title-tag">分店智能排班系統 V12.3-三店測試版</title>
-    <link rel="stylesheet" href="style-test.css">
+    <title id="web-title-tag">分店智能排班系統 V12.3.1-三店測試版</title>
+    <link rel="stylesheet" href="style-test.css?v=12.3.1">
     
     <!-- 🔮 1. 全域安全自鎖樣式 (解決導航鎖定與選單消失衝突) -->
     <style>
@@ -154,7 +157,7 @@
         </div>
     </div>
 
-    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.3 — 資料與正式版完全分開，唔會影響正式排班</div>
+    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.3.1 — 資料與正式版完全分開，唔會影響正式排班</div>
     <nav style="display:flex;gap:8px;margin-bottom:10px"><a href="test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a></nav>
 
     <!-- 🏷️ 標籤導航列 -->
@@ -182,7 +185,7 @@
         </div>
 
         <div class="card">
-            <div class="title" id="page-main-title">分店智能排班系統 V12.3-三店測試版</div>
+            <div class="title" id="page-main-title">分店智能排班系統 V12.3.1-三店測試版</div>
             <div class="date-panel">
                 <select id="schedule-year-select" class="select-yr" onchange="handleDateContextChange()"></select>
                 <select id="schedule-month-select" class="select-mo" onchange="handleDateContextChange()"></select>
@@ -407,8 +410,8 @@
     <div id="tab-bookings" style="display: none !important;"><div id="live-bookings-container"></div></div>
 
     <!-- 2. 原生 App.js 動態排班系統主程式載入 -->
-    <script src="shared-test.js"></script>
-    <script src="app-test.js"></script>
+    <script src="shared-test.js?v=12.3.1"></script>
+    <script src="app-test.js?v=12.3.1"></script>
 
     <!-- 3. 🔮 100% 安全與舊版設備相容 ES5 守護腳本 -->
     <script>
@@ -510,9 +513,16 @@
 
                     // 首次設定：系統未有管理員密碼時，用 admin 帳號設定新密碼（唔再有寫死預設密碼）
                     if (!globalMgrPass && uVal === "admin") {
-                        if (window.database && window.isCloudMode && typeof window.isSettingsLoaded === 'function' && !window.isSettingsLoaded()) {
-                            window.showSafeAlert('⏳ 正在載入設定', '雲端設定載入中，請等幾秒再試，避免覆蓋現有管理員密碼。', '🔑');
+                        var loadState = window.settingsLoadState || 'pending';
+                        if (window.database && window.isCloudMode && loadState === 'pending') {
+                            window.showSafeAlert('⏳ 正在載入設定', '雲端設定載入中，請等幾秒再試，避免覆蓋現有管理員密碼。如果超過 10 秒都係咁，再撳一次登入會顯示詳細錯誤。', '🔑');
                             return;
+                        }
+                        if (window.database && window.isCloudMode && (loadState === 'error' || loadState === 'timeout')) {
+                            var errDetail = loadState === 'error' ? ('讀取被拒／失敗：' + (window.settingsLoadError || '')) : '等咗 8 秒都未收到雲端回應。';
+                            if (!window.confirm('⚠️ 未能確認雲端設定\n\n' + errDetail + '\n\n最常見原因：Firebase Rules 未開放測試版 v12test_* 路徑，或者網絡問題。\n\n如果你確定測試版從未設定過管理員密碼，可以撳「確定」強制進行首次設定（只會寫入測試區，唔影響正式版）；如果測試版已經有管理員密碼，強制設定會覆蓋佢。唔肯定就撳「取消」，檢查 Rules 後重新整理頁面再試。')) {
+                                return;
+                            }
                         }
                         if (pVal.length < 6) {
                             window.showSafeAlert('🔐 首次設定管理員密碼', '系統未設定管理員密碼。請喺密碼欄輸入最少 6 位嘅新管理員密碼，再撳登入確認設定。', '🔑');
@@ -523,6 +533,16 @@
                         }
                         state.settings = state.settings || {};
                         state.settings.passManager = pVal;
+                        if (window.database && window.isCloudMode && typeof window.persistSystemSettings === 'function') {
+                            window.persistSystemSettings().then(function() {
+                                window.settingsLoadState = 'loaded';
+                                window.triggerGateLogin();
+                            }).catch(function(err) {
+                                state.settings.passManager = "";
+                                window.showSafeAlert('❌ 寫入設定失敗', '管理員密碼未能寫入雲端測試區：' + ((err && err.message) || err) + '。最常見原因係 Firebase Rules 未開放 v12test_* 路徑寫入。請檢查 Rules 後再試。', '🔑');
+                            });
+                            return;
+                        }
                         if (typeof window.persistSystemSettings === 'function') window.persistSystemSettings();
                         globalMgrPass = pVal;
                     }

@@ -300,10 +300,10 @@ return `${window.state.currentYear}-${window.state.currentMonth < 10? '0' + wind
 // 儲存系統設定（雲端或本地）；首次設定管理員密碼同設定頁共用
 window.persistSystemSettings = function() {
 if (window.isCloudMode && window.database) {
-window.database.ref(DB_PREFIX + 'settings').set(window.state.settings);
-} else {
-try { localStorage.setItem(DB_PREFIX + 'settings', JSON.stringify(window.state.settings));} catch (e) { /* 本地儲存不可用時忽略 */}
+return window.database.ref(DB_PREFIX + 'settings').set(window.state.settings);
 }
+try { localStorage.setItem(DB_PREFIX + 'settings', JSON.stringify(window.state.settings));} catch (e) { /* 本地儲存不可用時忽略 */}
+return Promise.resolve();
 };
 
 // ==================== 3. Firebase 初始化與數據閘 ====================
@@ -314,6 +314,28 @@ let holidaysDraftDirty = false;
 window.markHolidaysDraftDirty = function() { holidaysDraftDirty = true; };
 window.clearHolidaysDraftDirty = function() { holidaysDraftDirty = false; };
 window.isSettingsLoaded = function() { return !!cloudLoads.cfg; };
+// V12.3.1 設定載入狀態機：pending / loaded（有設定）/ empty（確認未設定）/ error / timeout
+// 以前所有 listener 都無 error callback：讀取被拒（例如 Firebase Rules 未開放 v12test_*）
+// 或者網絡失敗時，cloudLoads.cfg 永遠唔會變 true，首次設定就無限卡喺「正在載入設定」。
+window.settingsLoadState = 'pending';
+window.settingsLoadError = '';
+let settingsLoadTimer = null;
+function armSettingsLoadTimeout() {
+    if (settingsLoadTimer) clearTimeout(settingsLoadTimer);
+    settingsLoadTimer = setTimeout(function() {
+        if (!cloudLoads.cfg && window.settingsLoadState === 'pending') {
+            window.settingsLoadState = 'timeout';
+            console.warn('雲端設定載入逾時（8 秒未有回應）');
+        }
+    }, 8000);
+}
+function onCloudReadError(label) {
+    return function(err) {
+        console.error('雲端讀取失敗（' + label + '）：', err && err.message ? err.message : err);
+        const ind = document.getElementById('cloud-indicator');
+        if (ind) { ind.className = 'cloud-status status-offline'; ind.innerText = '⚠️ 測試版雲端讀取被拒／失敗（' + label + '），請檢查 Firebase Rules 是否開放 v12test_* 路徑'; }
+    };
+}
 
 function initFirebaseConnection() {
 if (typeof firebase!== 'undefined') {
@@ -404,7 +426,7 @@ window.database.ref(DB_PREFIX + 'employees').set(window.state.employees);
 }
 cloudLoads.emp = true;
 triggerSafeUIRender();
-});
+}, onCloudReadError('employees'));
 
 holRef = window.database.ref(`${DB_PREFIX}holidays/${monthKey}`);
 holRef.on('value', (snapshot) => {
@@ -416,7 +438,7 @@ window.state.localHolidaysDraft = JSON.parse(JSON.stringify(window.state.holiday
 }
 cloudLoads.hol = true;
 triggerSafeUIRender();
-});
+}, onCloudReadError('holidays'));
 
 ovrRef = window.database.ref(`${DB_PREFIX}overrides/${monthKey}`);
 ovrRef.on('value', (snapshot) => {
@@ -424,7 +446,7 @@ if (isStale()) return;
 window.state.overrides = migrateOverrides(snapshot.exists()? snapshot.val(): {});
 cloudLoads.ovr = true;
 triggerSafeUIRender();
-});
+}, onCloudReadError('overrides'));
 
 noteRef = window.database.ref(`${DB_PREFIX}special_notes/${monthKey}`);
 noteRef.on('value', (snapshot) => {
@@ -432,16 +454,28 @@ if (isStale()) return;
 window.state.notes = normalizeNotes(snapshot.exists()? snapshot.val(): {});
 cloudLoads.note = true;
 triggerSafeUIRender();
-});
+}, onCloudReadError('special_notes'));
 
 cfgRef = window.database.ref(DB_PREFIX + 'settings');
+armSettingsLoadTimeout();
 cfgRef.on('value', (snapshot) => {
 if (isStale()) return;
+if (settingsLoadTimer) { clearTimeout(settingsLoadTimer); settingsLoadTimer = null; }
 if (snapshot.exists()) {
 window.state.settings = migrateSettings(snapshot.val());
+window.settingsLoadState = 'loaded';
+} else {
+window.settingsLoadState = 'empty'; // 已確認雲端未有設定，可以安全做首次設定
 }
+window.settingsLoadError = '';
 cloudLoads.cfg = true;
 triggerSafeUIRender();
+}, (err) => {
+if (isStale()) return;
+if (settingsLoadTimer) { clearTimeout(settingsLoadTimer); settingsLoadTimer = null; }
+window.settingsLoadState = 'error';
+window.settingsLoadError = (err && err.message) ? err.message : String(err || 'unknown');
+onCloudReadError('settings')(err);
 });
 
 bookRef = window.database.ref(`${DB_PREFIX}bookings/${monthKey}`);
@@ -449,7 +483,7 @@ bookRef.on('value', (snapshot) => {
 if (isStale()) return;
 window.state.bookings = window.CPShared ? window.CPShared.flattenBookings(snapshot.exists()? snapshot.val(): {}, monthKey) : [];
 renderBookingIndicator();
-});
+}, onCloudReadError('bookings'));
 
 appRef = window.database.ref(`${DB_PREFIX}pending_approvals/${monthKey}`);
 appRef.on('value', (snapshot) => {
@@ -458,7 +492,7 @@ window.state.pendingApprovals = snapshot.exists()? (snapshot.val() || {}): {};
 if (typeof window.renderPendingApprovalsBox === 'function') {
 window.renderPendingApprovalsBox();
 }
-});
+}, onCloudReadError('pending_approvals'));
 }
 
 function activeTabId() {
