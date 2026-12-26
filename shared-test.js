@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.1-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.2-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -538,13 +538,32 @@ function hkTodayStr(nowMs){const p=hkDateParts(nowMs==null?Date.now():nowMs);ret
 function hkNowParts(nowMs){return hkDateParts(nowMs==null?Date.now():nowMs);}
 // 日期+時間以香港時間解讀（香港 UTC+8、無夏令時間），回傳 epoch ms
 function hkDateTimeMs(dateStr,timeStr){const p=parseDate(dateStr);if(!p)return NaN;const mins=timeToMinutes(extractTime(timeStr)||'00:00');return Date.UTC(p.year,p.month-1,p.day,Math.floor(mins/60)-8,mins%60);}
+// V12.4.2 電話頭5位鎖定（Chan 規則）：客人/店員照填全號都得，但系統儲存同顯示
+// 只留本地號碼頭 5 位，任何路徑都唔可以存到完整號碼。
+// normalizePhone 係全系統唯一入口：去非數字 -> 去 00852/852 區號前綴（長度>5 先去，
+// 咁啱 5 位嘅頭5位就算以 852 開頭都原樣保留）-> 只回傳頭 5 位。
+// 注意取捨：本地號碼本身以 852 開頭又填足 6–8 位，會被當成連區號輸入；
+// 只填頭 5 位（852xx）就無呢個問題。
 function normalizePhone(phone){
   let d=String(phone==null?'':phone).replace(/[^\d]/g,'');
-  if(d.startsWith('00852')&&d.length===13)d=d.slice(5);
-  else if(d.startsWith('852')&&d.length===11)d=d.slice(3);
-  return d;
+  if(d.startsWith('00852')&&d.length>5)d=d.slice(5);
+  else if(d.startsWith('852')&&d.length>5)d=d.slice(3);
+  return d.slice(0,5);
 }
-function isValidHKPhone(phone){return /^[4-9]\d{7}$/.test(normalizePhone(phone));}
+// 顯示一律經呢度：舊紀錄就算仲存住完整號碼，畫面都只出頭 5 位（清理前已遮蔽）。
+function displayPhone(phone){return normalizePhone(phone);}
+// 有效 = 正規化後啱啱 5 位、首位 2–9（手提 4–9；2/3 字頭座機頭5位亦接受，
+// 唔好因為座機就擋預約；0/1 開頭視為填錯）。填多過 5 位會自動截斷，唔當錯。
+function isValidHKPhone(phone){return /^[2-9]\d{4}$/.test(normalizePhone(phone));}
+// 自由文字（姓名/備註/原文/對話）入面嘅長數字串都要截：連續 6 位或以上、
+// 「9123 4567」式分組、+852 連全號，一律變頭5位+…，避免完整號碼經備註入庫/外傳。
+// 日期（2026-12-27）、時間（18:00）、定金（100）唔受影響；6 位以上金額會被截，屬刻意取捨。
+function scrubLongDigits(text){
+  return String(text==null?'':text)
+    .replace(/\+?852[\s-]?\d{4}[\s-]?\d{4}/g,m=>normalizePhone(m)+'…')
+    .replace(/\d{4}[\s-]\d{4}/g,m=>normalizePhone(m)+'…')
+    .replace(/\d{6,}/g,m=>m.slice(0,5)+'…');
+}
 function normalizeWhatsAppNumber(num){
   let d=String(num==null?'':num).replace(/[^\d]/g,'');
   if(d.startsWith('00'))d=d.slice(2);
@@ -646,7 +665,9 @@ function flattenBookings(raw,monthKeyHint,nowMs){
       monthKey:monthKey||String(date).slice(0,7),
       dayKey:dayKey||('day_'+parseInt(String(date).slice(8,10),10)),date,
       staffName:normalizeName(b.staffName||staffName),shop:SHOP_NAME_MIGRATION[String(b.shop||'').trim().toUpperCase()]||'',
-      customer:String(b.customer||b.customerName||''),phone:normalizePhone(b.phone),
+      customer:scrubLongDigits(b.customer||b.customerName||''),phone:normalizePhone(b.phone),
+      phoneFirst5:normalizePhone(b.phone),phoneLast4:normalizePhone(b.phone),
+      remarks:scrubLongDigits(b.remarks||''),originalTitle:scrubLongDigits(b.originalTitle||''),
       start,end,duration,invalidStart:!start,holdExpiresAt:holdExpiresAt||null,
       bufferMinutes:parseInt(b.bufferMinutes,10)||0,
       statusNormalized:normalizeStatus(b.status,holdExpiresAt,nowMs)}));
@@ -713,7 +734,7 @@ function validateCandidate(context,candidate,excludeId){
     if(candidateMs>maxMs)reasons.push('只可以預約未來 '+settings.advanceDays+' 日內');
   }
   if(candidate.phone&&String(candidate.phone).trim()&&!isValidHKPhone(candidate.phone))
-    reasons.push('請填正確香港手提電話（8 位數字，首位 4–9；可加 +852）');
+    reasons.push('請填電話頭5位（系統只儲存頭5位）');
   const bookings=(context.bookings||[]).filter(b=>b.date===candidate.date&&!isExcludedBooking(b,excludeId)&&isActiveBooking(b,nowMs));
   // 舊紀錄 start 解析唔到（invalidStart）：保守當全日阻擋該師傅/座位/電話，唔好隱形放行
   const bInterval=b=>{
@@ -739,7 +760,7 @@ function validateCandidate(context,candidate,excludeId){
   if(shop&&seatCount+1>settings.seats[shop])reasons.push(shop+' 座位已滿（'+settings.seats[shop]+' 位）');
   const phone=normalizePhone(candidate.phone);
   if(phone&&bookings.some(b=>{if(normalizePhone(b.phone)!==phone)return false;const iv=bInterval(b);return !iv||overlaps(startM,endM,iv.start,iv.end);}))
-    reasons.push('呢個電話號碼同一時間已有預約，避免重複落單');
+    reasons.push('呢個電話頭5位同一時間已有預約，避免重複落單');
   return{ok:reasons.length===0,reasons,settings,schedule,assignment,shop,start,end:minsToTime(endM),duration,seatCount};
 }
 function findAvailableSlots(context,options){
@@ -783,14 +804,15 @@ function summarizeBookingsByShop(bookings,date,nowMs){
 function bookingRecord(candidate,settings){
   const s=mergeSettings(settings); const start=extractTime(candidate.start);
   const duration=parseInt(candidate.duration,10)||serviceDuration(candidate.serviceIds,s);
-  return{customer:String(candidate.customer||''),phone:normalizePhone(candidate.phone),
-    phoneLast4:normalizePhone(candidate.phone).slice(-4),shop:candidate.shop,staffName:normalizeName(candidate.staffName),
+  const phoneFirst5=normalizePhone(candidate.phone);
+  return{customer:scrubLongDigits(candidate.customer||''),phone:phoneFirst5,
+    phoneFirst5,phoneLast4:phoneFirst5,shop:candidate.shop,staffName:normalizeName(candidate.staffName),
     staffId:String(candidate.staffId||''),date:candidate.date,start,end:minsToTime(timeToMinutes(start)+duration),duration,
     bufferMinutes:s.bufferMinutes,serviceIds:candidate.serviceIds||[],item:String(candidate.item||''),serviceType:String(candidate.serviceType||''),
-    remarks:String(candidate.remarks||''),source:String(candidate.source||'web-test'),status:String(candidate.status||'confirmed'),
+    remarks:scrubLongDigits(candidate.remarks||''),source:String(candidate.source||'web-test'),status:String(candidate.status||'confirmed'),
     holdExpiresAt:candidate.holdExpiresAt||null,createdAt:candidate.createdAt||Date.now(),updatedAt:Date.now(),
-    sourceKey:String(candidate.sourceKey||''),deposit:parseInt(candidate.deposit,10)||0,
-    unassigned:!!candidate.unassigned,originalTitle:String(candidate.originalTitle||'')};
+    sourceKey:scrubLongDigits(candidate.sourceKey||''),deposit:parseInt(candidate.deposit,10)||0,
+    unassigned:!!candidate.unassigned,originalTitle:scrubLongDigits(candidate.originalTitle||'')};
 }
 // Firebase transaction：喺同一個月份節點內再驗證先寫入，兩個客人同時搶同一位只會一個成功。
 // 限制：排班/設定係交易外讀入，交易只保證預約之間唔撞；無 Auth 時亦唔係保安邊界。
@@ -924,6 +946,106 @@ function countMonthEntries(node){
   });
   return { months, entries };
 }
+// CRM 檔案合併（同一電話頭5位撞 key 時用）：唔降級、唔洗走已有資料。
+// 姓名取有意義嗰個；Active Booker 贏；文字欄位唔同就併埋；時間取最新；數字取較大。
+function mergeProfileRecords(a,b){
+  const out=Object.assign({},a||{});
+  const meaningful=v=>{const t=String(v==null?'':v).trim();return t&&t!=='無'&&t!=='無紀錄'&&t!=='未命名諮詢客'&&t!=='尚無對話提取特徵'&&t!=='無特別指定款式'?t:'';};
+  Object.keys(b||{}).forEach(k=>{
+    const bv=b[k], av=out[k];
+    if(bv==null||bv==='')return;
+    if(av==null||av===''){out[k]=bv;return;}
+    if(k==='status'){if(bv==='Active Booker')out[k]=bv;return;}
+    if(k==='timestamp'||k==='createdAt'||k==='updatedAt'){out[k]=Math.max(Number(av)||0,Number(bv)||0);return;}
+    if(typeof av==='number'&&typeof bv==='number'){out[k]=Math.max(av,bv);return;}
+    if(typeof av==='string'&&typeof bv==='string'){
+      const ma=meaningful(av),mb=meaningful(bv);
+      if(!ma&&mb){out[k]=bv;return;}
+      if(ma&&mb&&ma!==mb&&(k==='preferredStyle'||k==='traits')){out[k]=ma.includes(mb)?ma:ma+'；'+mb;}
+      return;
+    }
+  });
+  return out;
+}
+// 單一 profile 內容清理：所有文字欄位截長數字串，phone 類欄位只留頭5位。
+function scrubProfileRecord(rec){
+  const out={};
+  Object.keys(rec||{}).forEach(k=>{
+    const v=rec[k];
+    if(/phone/i.test(k)&&typeof v!=='object')out[k]=normalizePhone(v);
+    else if(typeof v==='string')out[k]=scrubLongDigits(v);
+    else out[k]=v;
+  });
+  return out;
+}
+// profiles 節點清理/匯入共用：key 一律改做電話頭5位，撞 key 合併。
+// key 無數字或正規化後不足 5 位就保留原 key（唔作號碼），但內容照截。
+function cleanProfilesNode(rawProfiles){
+  const out={}; const counts={scanned:0,rekeyed:0,merged:0,changed:0};
+  Object.keys(rawProfiles||{}).forEach(key=>{
+    const rec=rawProfiles[key];
+    if(!rec||typeof rec!=='object')return;
+    counts.scanned++;
+    const first5=normalizePhone(key);
+    const newKey=first5.length===5?first5:key;
+    if(newKey!==key)counts.rekeyed++;
+    const cleaned=scrubProfileRecord(rec);
+    if(JSON.stringify(cleaned)!==JSON.stringify(rec)||newKey!==key)counts.changed++;
+    if(out[newKey]){counts.merged++;out[newKey]=mergeProfileRecords(out[newKey],cleaned);}
+    else out[newKey]=cleaned;
+  });
+  return {profiles:out,counts};
+}
+// bookings 節點清理（全部月份）：逐筆預約 phone/phoneFirst5/phoneLast4 只留頭5位，
+// 姓名/備註/原文/sourceKey 截長數字串。回傳新節點 + 統計，唔改輸入。
+function cleanBookingsNode(rawBookings){
+  const counts={scanned:0,changed:0};
+  const walk=x=>{
+    if(Array.isArray(x))return x.map(walk);
+    if(!x||typeof x!=='object')return x;
+    const isBooking=('phone' in x)||('phoneLast4' in x)||('phoneFirst5' in x)||
+      (('customer' in x||'customerName' in x)&&('date' in x||'start' in x||'staffName' in x));
+    if(!isBooking){const o={};Object.keys(x).forEach(k=>{o[k]=walk(x[k]);});return o;}
+    counts.scanned++;
+    const out=Object.assign({},x);
+    const first5=normalizePhone(x.phone||x.phoneFirst5||x.phoneLast4||'');
+    if('phone' in x||first5)out.phone=first5;
+    out.phoneFirst5=first5; out.phoneLast4=first5;
+    ['customer','customerName','remarks','originalTitle','sourceKey','item'].forEach(k=>{
+      if(typeof out[k]==='string')out[k]=scrubLongDigits(out[k]);
+    });
+    if(JSON.stringify(out)!==JSON.stringify(x))counts.changed++;
+    return out;
+  };
+  return {bookings:walk(rawBookings||{}),counts};
+}
+// 清理預覽統計（admin 確認對話用）：只計數，唔寫入。
+function planPhoneCleanup(rawBookings,rawProfiles){
+  const b=cleanBookingsNode(rawBookings||{});
+  const pr=cleanProfilesNode(rawProfiles||{});
+  return {bookingScanned:b.counts.scanned,bookingChanged:b.counts.changed,
+    profileScanned:pr.counts.scanned,profileChanged:pr.counts.changed,
+    profileRekeyed:pr.counts.rekeyed,profileMerged:pr.counts.merged,
+    totalChanged:b.counts.changed+pr.counts.changed};
+}
+// 執行清理：兩個節點各自 transaction（讀-改-寫原子化，唔會洗走清理期間新入嘅預約），
+// 只寫 v12test_bookings / v12test_profiles。回傳實際改動統計。
+function runPhoneCleanup(database){
+  let bCounts={scanned:0,changed:0}, pCounts={scanned:0,changed:0,rekeyed:0,merged:0};
+  const bookingsRef=database.ref(DB_PREFIX+'bookings');
+  const profilesRef=database.ref(DB_PREFIX+'profiles');
+  return bookingsRef.transaction(current=>{
+    const r=cleanBookingsNode(current||{});
+    bCounts=r.counts;
+    return r.bookings;
+  }).then(()=>profilesRef.transaction(current=>{
+    const r=cleanProfilesNode(current||{});
+    pCounts=r.counts;
+    return r.profiles;
+  })).then(()=>({ok:true,bookingScanned:bCounts.scanned,bookingChanged:bCounts.changed,
+    profileScanned:pCounts.scanned,profileChanged:pCounts.changed,
+    profileRekeyed:pCounts.rekeyed,profileMerged:pCounts.merged}));
+}
 function buildProductionImport(source, currentTestSettings){
   source = source || {};
   const writes = {}; const counts = {};
@@ -937,9 +1059,9 @@ function buildProductionImport(source, currentTestSettings){
     ['overrides', v=>{ const o={}; Object.keys(v||{}).forEach(m=>{ o[m]=migrateOverrides(v[m]); }); return o; }],
     ['special_notes', v=>stripSecretsDeep(v)],
     ['pending_approvals', v=>stripSecretsDeep(v)],
-    ['bookings', v=>{ const o=stripSecretsDeep(v); // 預約紀錄入面嘅 shop 做五店→三店映射
+    ['bookings', v=>{ const o=stripSecretsDeep(v); // shop 五店→三店映射 + 電話只留頭5位（V12.4.2）
       const walk=x=>{ if(Array.isArray(x)) x.forEach(walk); else if(x&&typeof x==='object'){ if(x.shop) x.shop=migrateShopName(x.shop)||x.shop; Object.values(x).forEach(walk); } };
-      walk(o); return o; }]
+      walk(o); return cleanBookingsNode(o).bookings; }]
   ];
   monthNodes.forEach(([name, fn])=>{
     const src = source[name];
@@ -949,8 +1071,9 @@ function buildProductionImport(source, currentTestSettings){
     }
   });
   if(source.profiles && typeof source.profiles === 'object' && Object.keys(source.profiles).length){
-    writes[DB_PREFIX+'profiles'] = stripSecretsDeep(source.profiles);
-    counts.profiles = Object.keys(source.profiles).length;
+    // 顧客檔案 key 改電話頭5位、撞 key 合併，完整號碼唔入測試區（V12.4.2）
+    writes[DB_PREFIX+'profiles'] = cleanProfilesNode(stripSecretsDeep(source.profiles)).profiles;
+    counts.profiles = Object.keys(writes[DB_PREFIX+'profiles']).length;
   }
   // 設定：只帶非密碼部分；測試版管理員/員工通用密碼保留現有測試版設定
   if(source.settings && typeof source.settings === 'object'){
@@ -971,12 +1094,13 @@ function buildProductionImport(source, currentTestSettings){
 
 // ===== V12.4.1 提醒事項預約匯入：解析 + 分店推算（純邏輯，可測試）=====
 // Chan 規則：提醒文字有員工名 = 指定師傅，分店 = 師傅嗰日當值分店（排班推算）；
-// 無員工名 = 待安排，預設 G38A；5–8 位數字 = 客人電話（可為尾數）；
+// 無員工名 = 待安排，預設 G38A；5–8 位數字（或 +852 全號）= 客人電話，只留頭5位（V12.4.2）；
 // 要求/喜好/定金保留喺備註。顧客資料只經匯入 JSON 入測試區，唔寫入代碼。
 const UNASSIGNED_STAFF = '待安排';
 const REMINDER_TECH_ALIASES = { luica:'Lucia', lucia:'Lucia', alice:'ALICE', cici:'Cici', tt:'TT', ruby:'RUBY', jackie:'Jackie', amy:'AMY' };
 function reminderSourceKey(item, suffix){
-  const base = String(item && item.sourceKey || ((item&&item.date||'')+'-'+(item&&item.time||'')+'-'+(item&&item.title||'')));
+  // sourceKey 會存入預約紀錄：截長數字串，完整電話唔可以經 sourceKey 入庫
+  const base = scrubLongDigits(item && item.sourceKey || ((item&&item.date||'')+'-'+(item&&item.time||'')+'-'+(item&&item.title||'')));
   return suffix ? base + '#' + suffix : base;
 }
 function parseReminderItem(item, employeesInput, settings){
@@ -987,12 +1111,14 @@ function parseReminderItem(item, employeesInput, settings){
   const warnings = [];
   if(!parseDate(date)) warnings.push('日期唔啱');
   if(!start) warnings.push('時間唔啱');
-  // 電話：5–8 位數字（定金金額唔計）；取最長一組
+  // 電話：5–8 位數字或 +852 全號（定金金額唔計）；取最長一組，只留頭5位（V12.4.2）
   const titleClean = title.replace(/\d+月\d+日/g,' ').replace(/於\s*\d{1,2}:\d{2}/g,' ');
   const depositM = titleClean.match(/已收定金[^0-9]*(\d+)/);
   const deposit = depositM ? parseInt(depositM[1],10) : 0;
-  const nums = (titleClean.match(/\d{5,8}/g) || []).filter(n => !(deposit && n === String(deposit)));
-  const phone = nums.length ? nums.sort((a,b)=>b.length-a.length)[0] : '';
+  const nums = (titleClean.match(/\+?852[\s-]?\d{8}|\d{5,8}/g) || [])
+    .filter(n => !(deposit && n.replace(/[^\d]/g,'') === String(deposit)));
+  const phoneRaw = nums.length ? nums.sort((a,b)=>b.replace(/[^\d]/g,'').length-a.replace(/[^\d]/g,'').length)[0] : '';
+  const phone = phoneRaw ? normalizePhone(phoneRaw) : '';
   // 指定師傅：員工名單入面嘅名出現喺標題（英文名大小寫不分）+ 別名 luica→Lucia
   const found = [];
   const lower = title.toLowerCase();
@@ -1021,7 +1147,7 @@ function parseReminderItem(item, employeesInput, settings){
   // 顧客名：剔除師傅名、電話、服務字眼、定金字眼後剩低嘅文字
   let cust = titleClean;
   found.forEach(n=>{ cust = cust.split(n).join(' '); cust = cust.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),' '); });
-  cust = cust.replace(/luica/gi,' ').replace(/\d{5,8}/g,' ')
+  cust = cust.replace(/luica/gi,' ').replace(/\+?852[\s-]?\d{8}/g,' ').replace(/\d{5,8}/g,' ')
     .replace(/已收定金[^0-9]*\d+/g,' ').replace(/新年/g,' ')
     .replace(/指甲|眼睫毛|補睫毛|眉毛|手脚|手腳|三位/g,' ')
     .replace(/[，。,.、·:：;；\-—]/g,' ').replace(/\s+/g,' ').trim();
@@ -1033,12 +1159,12 @@ function parseReminderItem(item, employeesInput, settings){
   if(/^jk$/i.test(cust)) cust='JK';
   if(/^kk$/i.test(cust)) cust='KK';
   if(/^sunny$/i.test(cust)) cust='Sunny';
-  const remarksParts = ['提醒事項原文：「'+title+'」'];
+  const remarksParts = ['提醒事項原文：「'+scrubLongDigits(title)+'」'];
   if(noteWords.length) remarksParts.push('注意事項：'+noteWords.join('、'));
   if(deposit) remarksParts.push('已收定金現金 '+deposit);
-  if(phone && phone.length<8) remarksParts.push('電話為尾數 '+phone+'（非完整號碼）');
-  const base = { date, start, customer:cust, phone, deposit, serviceLabel,
-    remarks:remarksParts.join('；'), originalTitle:title, warnings };
+  if(phone) remarksParts.push('電話頭5位 '+phone+'（系統只儲存頭5位）');
+  const base = { date, start, customer:scrubLongDigits(cust), phone, deposit, serviceLabel,
+    remarks:remarksParts.join('；'), originalTitle:scrubLongDigits(title), warnings };
   const mk = (staffName, svcIds, label, suffix, extraWarn) => Object.assign({}, base, {
     staffName: staffName || UNASSIGNED_STAFF, unassigned: !staffName,
     serviceIds: svcIds, serviceLabel: label || serviceLabel,
@@ -1148,8 +1274,9 @@ global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,D
  migrateDayOverride,escapeHtml,computeTechTargets,parseEmployeeTimes,timeToMinutes,minsToTime,extractTime,parseDate,formatDate,addDays,
  mergeSettings,servicesWithSettings,serviceDuration,employeeCanDo,computeSchedule,flattenBookings,normalizeStatus,isActiveBooking,
  validateCandidate,findAvailableSlots,summarizeBookingsByShop,bookingRecord,createBookingAtomic,updateBookingStatus,
- hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
+ hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
  confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
- SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport};
+ SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport,
+ mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);

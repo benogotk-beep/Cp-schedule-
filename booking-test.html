@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-HK"><head><meta charset="UTF-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>水晶閣預約 V12.4.1-三店測試版</title>
+<title>水晶閣預約 V12.4.2-三店測試版</title>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-<script src="shared-test.js?v=12.4.1"></script>
+<script src="shared-test.js?v=12.4.2"></script>
 <style>
 *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fdf2f8;color:#1f2937;margin:0;padding:12px 12px 110px}
 .wrap{max-width:640px;margin:auto}.banner{background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:800;text-align:center;padding:10px;border-radius:12px;margin-bottom:10px}
@@ -21,7 +21,7 @@ button.main{width:100%;border:0;border-radius:13px;padding:15px;background:#0d94
 .next{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.next button{padding:11px 14px;border-radius:999px;border:1px solid #f9a8d4;background:#fff;color:#9d174d;font-weight:800}
 @media(max-width:430px){.grid{grid-template-columns:repeat(3,1fr)}.choice{font-size:14px;padding:10px 3px}}
 </style></head><body><div class="wrap">
-<div class="banner">🧪 V12.4.1 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div class="banner">🧪 V12.4.2 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav><a href="test.html">📅 排班</a><a class="on" href="booking-test.html">💅 預約</a><a href="admin-test.html">🔐 管理</a></nav>
 <div class="card"><h1>水晶閣預約</h1><div class="sub">揀分店 → 服務 → 日期 → 時間，系統只顯示真係有位嘅時間</div><div id="load-msg" class="msg">載入緊排班同預約資料…</div></div>
 
@@ -36,7 +36,7 @@ button.main{width:100%;border:0;border-radius:13px;padding:15px;background:#0d94
 <button class="choice" style="width:100%" id="enquiry-btn" type="button">💬 查詢其他時間</button></section>
 <section class="card"><h2>5️⃣ 你嘅資料</h2>
 <label>姓名</label><input id="name" autocomplete="name" placeholder="例如：陳小姐">
-<label>手提電話</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="91234567（可加 +852）">
+<label>電話頭5位（系統只儲存頭5位，填多咗會自動截斷）</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="例如：91234（填全號亦可，系統只留頭5位）">
 <div class="hint" id="phone-hint"></div>
 <label>備註（可留空）</label><textarea id="remarks" rows="2" placeholder="例如：趕時間／唔使拆甲／手腳同做"></textarea></section>
 </div>
@@ -267,7 +267,12 @@ function updateSummary(){
   $('summary').textContent=svc.length?
     state.shop+'｜'+(state.date||'未揀日期')+' '+slotTxt+'｜'+dur+' 分鐘':'未揀服務';
   var phone=$('phone').value, phoneOk=C.isValidHKPhone(phone);
-  $('phone-hint').textContent=(phone.trim()&&!phoneOk)?'請填正確香港手提電話（8 位數字，首位 4–9；可加 +852）':'';
+  var hint=$('phone-hint');
+  if(phone.trim()&&!phoneOk){hint.textContent='請填電話頭5位（系統只儲存頭5位）';hint.style.color='';}
+  else if(phoneOk&&phone.replace(/[^\d]/g,'').length>5){
+    // 填多過 5 位：即時講明系統只會留頭5位，唔會儲存完整號碼
+    hint.textContent='系統只會儲存電話頭5位：'+C.normalizePhone(phone);hint.style.color='#065f46';
+  } else {hint.textContent='';hint.style.color='';}
   var svcOk=C.validateServiceSelection(Array.from(state.serviceIds),state.settings).ok;
   $('submit').disabled=!!(state.busy||state.hold||!state.slot||!svc.length||!svcOk||
     !$('name').value.trim()||!phoneOk);
@@ -279,8 +284,8 @@ function candidate(status){
   return {shop:state.shop,staffName:state.slot.staffName,staffId:emp.id||'',date:state.date,start:state.slot.time,
     duration:duration(),serviceIds:Array.from(state.serviceIds),item:svc.map(function(s){return s.zh;}).join(' + '),
     serviceType:Array.from(new Set(svc.map(function(s){return s.category;}))).join(','),
-    customer:$('name').value.trim(),phone:C.normalizePhone($('phone').value),
-    remarks:$('remarks').value.trim(),source:'booking-test',status:status||'held',
+    customer:C.scrubLongDigits($('name').value.trim()),phone:C.normalizePhone($('phone').value),
+    remarks:C.scrubLongDigits($('remarks').value.trim()),source:'booking-test',status:status||'held',
     holdExpiresAt:status==='held'?Date.now()+state.settings.holdMinutes*60000:null};
 }
 async function freshContext(){
@@ -360,7 +365,7 @@ async function confirmHold(){
     var ref=String(b.id||'').slice(-6);
     state.waMsg='✨ 水晶閣預約確認（測試版）\n分店：'+b.shop+'\n日期：'+b.date+' '+b.start+'–'+endTime(b.start,b.duration)+
       '\n師傅：'+b.staffName+'\n服務：'+b.item+'（'+b.duration+' 分鐘）\n顧客：'+b.customer+
-      '（'+String(b.phone).slice(-4)+'）'+(ref?'\n預約編號：'+ref:'')+(b.remarks?'\n備註：'+b.remarks:'');
+      '（電話頭5位 '+C.displayPhone(b.phone)+'）'+(ref?'\n預約編號：'+ref:'')+(b.remarks?'\n備註：'+C.scrubLongDigits(b.remarks):'');
     showModal('✅ 預約完成',esc(state.waMsg).replace(/\n/g,'<br>')+'<br><br>後台同排班頁會即時見到呢個預約。',
       [{t:C.normalizeWhatsAppNumber(state.settings.whatsappNumber)?'💬 用 WhatsApp 傳送確認':'📋 複製確認訊息',
         cls:'green',fn:sendWhatsApp},
@@ -405,8 +410,8 @@ function enquiry(){
   state.waMsg='你好，我想查詢水晶閣 '+state.shop+' 預約。\n日期：'+(state.date||'未定')+
     '\n服務：'+svc+
     '\n指定師傅：'+(state.staff&&state.staff!=='auto'?state.staff:'系統分配')+
-    ($('name').value.trim()?'\n姓名：'+$('name').value.trim():'')+
-    ($('phone').value.trim()?'\n電話：'+C.normalizePhone($('phone').value):'')+
+    ($('name').value.trim()?'\n姓名：'+C.scrubLongDigits($('name').value.trim()):'')+
+    ($('phone').value.trim()?'\n電話頭5位：'+C.normalizePhone($('phone').value):'')+
     '\n想要其他時間，請問有咩時間可以揀？';
   return sendWhatsApp();
 }

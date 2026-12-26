@@ -8,7 +8,7 @@
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.4.1"></script>
+    <script src="shared-test.js?v=12.4.2"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -68,14 +68,14 @@
       });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.1 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.2 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.1-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.2-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -94,7 +94,7 @@
       <p class="text-xs text-gray-500 mt-1">呢度同排班頁、顧客預約頁讀同一份員工／假期／手動微調／預約資料。取消會保留紀錄但即時釋放時段。</p>
       <div id="integrated-glance" class="grid grid-cols-2 md:grid-cols-4 gap-3 my-4"></div>
       <div class="flex flex-col md:flex-row gap-3 mb-4">
-        <input id="integrated-search" class="flex-1 border rounded-xl p-3 font-bold" placeholder="🔍 搜尋已載入月份顧客／電話／師傅（查詢月＋下月＋未來 60 日）" oninput="renderIntegrated()">
+        <input id="integrated-search" class="flex-1 border rounded-xl p-3 font-bold" placeholder="🔍 搜尋已載入月份顧客／電話頭5位／師傅（查詢月＋下月＋未來 60 日）" oninput="renderIntegrated()">
         <select id="integrated-shop-filter" class="border rounded-xl p-3 font-bold" onchange="renderIntegrated()"><option value="">全部分店</option><option>F79A</option><option>G2</option><option>G38A</option></select>
       </div>
       <div id="integrated-board" class="grid md:grid-cols-3 gap-4"></div>
@@ -107,7 +107,7 @@
           <label class="text-xs font-bold">師傅<select id="manual-staff" class="w-full border rounded-lg p-2 mt-1"></select></label>
           <label class="text-xs font-bold">開始時間<input id="manual-time" type="time" step="900" class="w-full border rounded-lg p-2 mt-1"></label>
           <label class="text-xs font-bold">顧客姓名<input id="manual-name" class="w-full border rounded-lg p-2 mt-1"></label>
-          <label class="text-xs font-bold">電話<input id="manual-phone" type="tel" class="w-full border rounded-lg p-2 mt-1"></label>
+          <label class="text-xs font-bold">電話頭5位（只儲存頭5位）<input id="manual-phone" type="tel" placeholder="例如：91234（填全號會自動截斷）" class="w-full border rounded-lg p-2 mt-1"></label>
           <label class="text-xs font-bold">來源<select id="manual-source" class="w-full border rounded-lg p-2 mt-1"><option value="walk-in">Walk-in</option><option value="phone">電話</option><option value="whatsapp-manual">WhatsApp 人手</option></select></label>
         </div>
         <button class="bg-pink-700 text-white font-bold px-5 py-3 rounded-xl mt-4" onclick="createManualBooking()">檢查空檔並建立預約</button>
@@ -115,7 +115,7 @@
       </details>
       <details class="mt-4 border rounded-2xl p-4 bg-amber-50">
         <summary class="font-extrabold text-pink-900 cursor-pointer">📥 匯入提醒事項預約（Apple Reminders）</summary>
-        <p class="text-xs text-gray-600 mt-3">揀匯入 JSON 檔（或貼上內容）→ 睇預覽（日期／顧客／電話／服務／師傅／推算分店／警告）→ 確認先寫入測試區。指定師傅跟嗰日排班分店；無指定師傅係「待安排」預設 G38A，之後可撳「安排師傅」。重複匯入會自動跳過。建議先喺排班頁匯入正式版資料，推算分店先準。</p>
+        <p class="text-xs text-gray-600 mt-3">揀匯入 JSON 檔（或貼上內容）→ 睇預覽（日期／顧客／電話頭5位／服務／師傅／推算分店／警告）→ 確認先寫入測試區。指定師傅跟嗰日排班分店；無指定師傅係「待安排」預設 G38A，之後可撳「安排師傅」。重複匯入會自動跳過。建議先喺排班頁匯入正式版資料，推算分店先準。</p>
         <div class="flex flex-col md:flex-row gap-3 mt-3">
           <input id="reminders-import-file" type="file" accept=".json,application/json" class="border rounded-xl p-3 bg-white flex-1">
           <button class="bg-amber-600 text-white font-bold px-5 py-3 rounded-xl" onclick="previewRemindersImport()">👀 預覽匯入</button>
@@ -124,6 +124,12 @@
         <div id="reminders-import-preview" class="mt-3 overflow-x-auto"></div>
         <button id="reminders-import-confirm" class="bg-pink-700 text-white font-bold px-5 py-3 rounded-xl mt-3 hidden" onclick="confirmRemindersImport()">✅ 確認匯入到測試區</button>
         <div id="reminders-import-msg" class="text-sm font-bold mt-3"></div>
+      </details>
+      <details class="mt-4 border rounded-2xl p-4 bg-rose-50">
+        <summary class="font-extrabold text-pink-900 cursor-pointer">🧹 清理舊電話（只留頭5位）</summary>
+        <p class="text-xs text-gray-600 mt-3">V12.4.2 起系統只儲存電話頭5位。舊紀錄如果仲有完整號碼（預約／顧客檔案），撳下面按鈕一次過掃描測試區全部月份預約同顧客檔案，改做頭5位（顧客檔案撞 key 會合併，舊完整號碼 key 會刪除）。只寫測試區，正式版唔受影響。執行前會顯示數量俾你確認。</p>
+        <button class="bg-rose-700 text-white font-bold px-5 py-3 rounded-xl mt-3" onclick="cleanupLegacyPhones()">🧹 清理舊電話（只留頭5位）</button>
+        <div id="phone-cleanup-msg" class="text-sm font-bold mt-3"></div>
       </details>
       <details class="mt-4 border rounded-2xl p-4">
         <summary class="font-extrabold text-pink-900 cursor-pointer">⚙️ 整合設定（座位／時間／WhatsApp／服務時長）</summary>
@@ -173,7 +179,7 @@
                             <th class="p-3">分店</th>
                             <th class="p-3">時段</th>
                             <th class="p-3">顧客姓名</th>
-                            <th class="p-3">聯絡電話 (WhatsApp)</th>
+                            <th class="p-3">電話頭5位</th>
                             <th class="p-3">指定師傅</th>
                             <th class="p-3">預約細分項目</th>
                             <th class="p-3">大類</th>
@@ -202,8 +208,8 @@
             </p>
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div class="md:col-span-3">
-                    <label class="text-xs font-bold text-gray-600 block mb-1">該客人的手機號碼 (必填 Key):</label>
-                    <input type="text" id="batch-crm-phone" placeholder="例如: 91234567（+852 亦可）" class="w-full bg-white p-2.5 rounded-lg border border-gray-200 text-sm font-bold outline-none">
+                    <label class="text-xs font-bold text-gray-600 block mb-1">該客人的電話頭5位 (必填 Key，只儲存頭5位):</label>
+                    <input type="text" id="batch-crm-phone" placeholder="例如: 91234（填全號會自動截斷）" class="w-full bg-white p-2.5 rounded-lg border border-gray-200 text-sm font-bold outline-none">
                 </div>
                 <div class="md:col-span-7">
                     <label class="text-xs font-bold text-gray-600 block mb-1">貼入 WhatsApp 歷史聊天文字段落:</label>
@@ -226,7 +232,7 @@
 
             <!-- 篩選與搜尋 -->
             <div class="flex flex-col sm:flex-row gap-3 mb-6">
-                <input type="text" id="crm-search-input" placeholder="🔍 搜尋姓名或電話後四碼" class="bg-white px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-bold text-gray-900 outline-none w-full sm:w-64" oninput="filterCRMTable()">
+                <input type="text" id="crm-search-input" placeholder="🔍 搜尋姓名或電話頭5位" class="bg-white px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-bold text-gray-900 outline-none w-full sm:w-64" oninput="filterCRMTable()">
                 <select id="crm-filter-status" class="bg-white px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-bold text-gray-700 outline-none" onchange="filterCRMTable()">
                     <option value="all">所有顧客來源 (All)</option>
                     <option value="Active Booker">🟢 已有預約 (Active Booker)</option>
@@ -239,7 +245,7 @@
                     <thead>
                         <tr class="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
                             <th class="p-3">顧客姓名</th>
-                            <th class="p-3">手提電話 (WhatsApp)</th>
+                            <th class="p-3">電話頭5位</th>
                             <th class="p-3">狀態 Status</th>
                             <th class="p-3">熟絡/指名師傅</th>
                             <th class="p-3">顧客喜好與避諱紀錄</th>
@@ -399,8 +405,8 @@
                     <input type="text" id="crm-form-name" class="w-full bg-white p-2 rounded-lg border border-gray-200 text-sm mt-1 outline-none font-bold">
                 </div>
                 <div>
-                    <label class="text-xs font-bold text-gray-600">手機號碼 (WhatsApp Phone):</label>
-                    <input type="text" id="crm-form-phone" class="w-full bg-white p-2 rounded-lg border border-gray-200 text-sm mt-1 outline-none font-bold">
+                    <label class="text-xs font-bold text-gray-600">電話頭5位（系統只儲存頭5位，填全號會自動截斷）:</label>
+                    <input type="text" id="crm-form-phone" placeholder="例如：91234" class="w-full bg-white p-2 rounded-lg border border-gray-200 text-sm mt-1 outline-none font-bold">
                 </div>
                 <div>
                     <label class="text-xs font-bold text-gray-600">顧客來源分類:</label>
@@ -496,17 +502,32 @@
             }
             return true;
         }
-        // 電話正規化：優先用 CPShared（平行修復），無就本地 fallback。+852/852 前綴統一，結果只含數字，先可以安全入 DB 路徑。
+        // V12.4.2 電話頭5位鎖定：優先用 CPShared.normalizePhone（只回頭5位），
+        // 本地 fallback 同一規則。完整號碼唔可以經後台任何路徑入庫/顯示。
         function normalizePhone(p) {
             if (C && typeof C.normalizePhone === 'function') {
-                try { var r = C.normalizePhone(p); if (r != null && String(r) !== '') return String(r).replace(/[^\d]/g, ''); } catch (e) {}
+                try { return String(C.normalizePhone(p) || ''); } catch (e) {}
             }
             var d = String(p == null ? '' : p).replace(/[^\d]/g, '');
-            if (d.indexOf('00852') === 0) d = d.slice(5);
-            else if (d.length === 11 && d.indexOf('852') === 0) d = d.slice(3);
-            return d;
+            if (d.indexOf('00852') === 0 && d.length > 5) d = d.slice(5);
+            else if (d.indexOf('852') === 0 && d.length > 5) d = d.slice(3);
+            return d.slice(0, 5);
         }
-        function validPhoneKey(p) { return /^\d{8,15}$/.test(p); }
+        function validPhoneKey(p) { return /^\d{5}$/.test(p); }
+        function scrubText(v) { return C && C.scrubLongDigits ? C.scrubLongDigits(v) : String(v == null ? '' : v); }
+        // 舊完整號碼 profile key 嘅合併讀取：搵晒所有正規化後同頭5位嘅檔案合併，
+        // 顯示/編輯只用頭5位；唔自動刪舊 key（清理按鈕先刪）。
+        function mergedRawProfile(first5) {
+            var out = {}, foundLegacy = false;
+            Object.keys(rawProfiles || {}).forEach(function (k) {
+                if (normalizePhone(k) !== first5) return;
+                if (k !== first5) foundLegacy = true;
+                var rec = rawProfiles[k];
+                if (rec && typeof rec === 'object') out = C ? C.mergeProfileRecords(out, C.scrubProfileRecord(rec)) : Object.assign({}, out, rec);
+            });
+            out._hasLegacyKey = foundLegacy;
+            return out;
+        }
         // Skills 同義詞：優先用 CPShared，fallback 本地映射（美甲/美睫/紋繡 -> nail/lash/brows）。
         function normalizeSkillsInput(raw) {
             var tokens = String(raw || '').split(/[,，、\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -777,7 +798,7 @@
                         if (rem.includes('免拆甲')) badges += '<span class="bg-sky-50 text-sky-600 px-1 rounded text-[9px] mr-1 border border-sky-100">🚫 免</span>';
                         if (rem.includes('手腳同做')) badges += '<span class="bg-teal-50 text-teal-600 px-1 rounded text-[9px] mr-1 border border-teal-100">🤝 同</span>';
                         html += '<td class="cell-booked p-2 border align-top">' +
-                            '<div class="font-extrabold text-[11px] text-pink-900">' + esc(b.customer) + ' (*' + esc(b.phoneLast4 || String(b.phone || '').slice(-4) || '----') + ')</div>' +
+                            '<div class="font-extrabold text-[11px] text-pink-900">' + esc(b.customer) + (normalizePhone(b.phone) ? '（電話頭5位 ' + esc(normalizePhone(b.phone)) + '）' : '') + '</div>' +
                             '<div class="font-bold text-[10px] text-gray-700 mt-1">' + esc(b.item || b.serviceType || '') + '</div>' +
                             '<div class="text-[9px] text-gray-500 mt-1">🕒 ' + esc(b.start) + '-' + esc(b.end) + '</div>' +
                             '<div class="mt-1.5 flex flex-wrap gap-1">' + badges + '</div></td>';
@@ -804,8 +825,7 @@
                     return;
                 }
                 tbody.innerHTML = list.map(b => {
-                    const phone = normalizePhone(b.phone);
-                    const wa = phone ? (phone.length === 8 ? '852' + phone : phone) : '';
+                    const phone = normalizePhone(b.phone); // 只顯示頭5位，唔再提供 wa.me 連結
                     const statusLabel = b.statusNormalized === 'held' ? '⏳ 預留中' : '✅ 已確認';
                     const statusColor = b.statusNormalized === 'held' ? 'text-amber-600' : 'text-emerald-600';
                     return '<tr class="border-b border-gray-100 hover:bg-gray-50">' +
@@ -813,7 +833,7 @@
                         '<td class="p-3 font-bold">' + (b.shop ? esc(b.shop) : '<span class="text-amber-700">⚠️ 無分店</span>') + '</td>' +
                         '<td class="p-3 font-extrabold text-blue-800">' + esc(b.start) + ' - ' + esc(b.end) + '</td>' +
                         '<td class="p-3 font-bold text-gray-800">' + esc(b.customer) + '</td>' +
-                        '<td class="p-3 text-pink-700 font-bold">' + (wa ? '<a href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬 ' + esc(phone) + '</a>' : '無電話') + '</td>' +
+                        '<td class="p-3 text-pink-700 font-bold">' + (phone ? '電話頭5位 ' + esc(phone) : '無電話') + '</td>' +
                         '<td class="p-3"><span class="bg-pink-100 text-pink-800 font-bold px-2 py-1 rounded text-xs">' + esc(staffCode(b.staffName)) + ' ' + esc(b.staffName) + '</span></td>' +
                         '<td class="p-3 text-xs font-bold text-gray-700">' + esc(b.item || '') + '</td>' +
                         '<td class="p-3"><span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600 font-bold">' + esc(b.serviceType || '') + '</span></td>' +
@@ -993,17 +1013,34 @@
             try {
                 const crmMap = {};
                 Object.keys(rawProfiles || {}).forEach(rawPhone => {
-                    const p = rawProfiles[rawPhone];
-                    if (!p || typeof p !== 'object') return;
-                    const phone = normalizePhone(rawPhone) || String(rawPhone);
+                    const raw = rawProfiles[rawPhone];
+                    if (!raw || typeof raw !== 'object') return;
+                    // 舊完整號碼 key 顯示時遮蔽做頭5位，同頭5位檔案合併顯示（唔刪舊 key）
+                    const phone = normalizePhone(rawPhone);
+                    if (!phone) return;
+                    const prof = C.scrubProfileRecord(raw);
                     if (!crmMap[phone]) {
                         crmMap[phone] = {
-                            name: p.customerName || '未命名諮詢客', phone,
-                            status: p.status || 'Inquiring', lastTeacher: p.lastTeacher || '無',
-                            preferredStyle: p.preferredStyle || '無特別指定款式',
-                            traits: p.traits || '尚無對話提取特徵',
-                            count: 0, timestamp: p.timestamp || 0
+                            name: prof.customerName || '未命名諮詢客', phone,
+                            status: prof.status || 'Inquiring', lastTeacher: prof.lastTeacher || '無',
+                            preferredStyle: prof.preferredStyle || '無特別指定款式',
+                            traits: prof.traits || '尚無對話提取特徵',
+                            count: 0, timestamp: prof.timestamp || 0
                         };
+                    } else {
+                        const m = crmMap[phone];
+                        if ((!m.name || m.name === '未命名諮詢客') && prof.customerName) m.name = prof.customerName;
+                        if (prof.status === 'Active Booker') m.status = 'Active Booker';
+                        if ((!m.lastTeacher || m.lastTeacher === '無') && prof.lastTeacher) m.lastTeacher = prof.lastTeacher;
+                        const mergeTxt = (a, b, dflt) => {
+                            const x = String(a || '').trim(), y = String(b || '').trim();
+                            if (!y || y === dflt) return a;
+                            if (!x || x === dflt) return y;
+                            return x.includes(y) ? x : x + '；' + y;
+                        };
+                        m.preferredStyle = mergeTxt(m.preferredStyle, prof.preferredStyle, '無特別指定款式');
+                        m.traits = mergeTxt(m.traits, prof.traits, '尚無對話提取特徵');
+                        m.timestamp = Math.max(m.timestamp || 0, prof.timestamp || 0);
                     }
                 });
                 // 併入查詢月 + 下月預約（取消咗唔計）
@@ -1040,7 +1077,7 @@
                     const timeStr = c.timestamp ? new Date(c.timestamp).toLocaleString() : '無紀錄';
                     return '<tr class="border-b border-gray-100 hover:bg-pink-50/50" data-status="' + esc(c.status) + '">' +
                         '<td class="p-3 font-bold text-gray-800">' + esc(c.name) + '</td>' +
-                        '<td class="p-3 text-pink-800 font-extrabold">' + esc(c.phone) + '</td>' +
+                        '<td class="p-3 text-pink-800 font-extrabold">電話頭5位 ' + esc(c.phone) + '</td>' +
                         '<td class="p-3">' + badge + '</td>' +
                         '<td class="p-3"><span class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded text-xs font-bold">' + esc(c.lastTeacher) + '</span></td>' +
                         '<td class="p-3 text-xs text-gray-500 max-w-[150px] truncate" title="' + esc(c.preferredStyle) + '">' + esc(c.preferredStyle) + '</td>' +
@@ -1058,18 +1095,19 @@
             }
         }
         function copyCrmPhone(phone) {
-            const p = String(phone || '');
+            const p = normalizePhone(phone);
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(p).then(() => showToast('📱 已複製號碼：' + p))
-                    .catch(() => prompt('複製唔到，請手動複製號碼：', p));
-            } else prompt('請手動複製號碼：', p);
+                navigator.clipboard.writeText(p).then(() => showToast('📱 已複製電話頭5位：' + p))
+                    .catch(() => prompt('複製唔到，請手動複製電話頭5位：', p));
+            } else prompt('請手動複製電話頭5位：', p);
         }
         function filterCRMTable() {
             const searchEl = document.getElementById('crm-search-input');
             const statusEl = document.getElementById('crm-filter-status');
             const tbody = document.getElementById('crm-table-body');
             if (!tbody || !searchEl || !statusEl) return;
-            const query = searchEl.value.trim().toLowerCase();
+            let query = searchEl.value.trim().toLowerCase();
+            if (/^\+?[\d\s-]{5,}$/.test(query)) query = normalizePhone(query) || query; // 填全號搜尋都只對頭5位
             const filterStatus = statusEl.value;
             tbody.querySelectorAll('tr[data-status]').forEach(row => {
                 const text = row.innerText.toLowerCase();
@@ -1094,8 +1132,9 @@
             document.getElementById('crm-form-traits').value = '';
 
             if (phone) {
-                if(title) title.innerText = `👥 編輯顧客檔案 (${phone})`;
-                const p = rawProfiles[phone] || {};
+                phone = normalizePhone(phone);
+                if(title) title.innerText = `👥 編輯顧客檔案（電話頭5位 ${phone}）`;
+                const p = mergedRawProfile(phone);
                 const merged = lastCrmMap[phone] || {};
                 document.getElementById('crm-form-name').value = p.customerName || merged.name || '';
                 document.getElementById('crm-form-phone').value = phone;
@@ -1123,18 +1162,24 @@
             const phone = normalizePhone(document.getElementById('crm-form-phone').value);
             const name = document.getElementById('crm-form-name').value.trim();
             if (!name) { alert('❌ 請填寫姓名！'); return; }
-            if (!validPhoneKey(phone)) { alert('❌ 電話號碼唔正確：請填 8 位香港號碼（+852 亦可）。'); return; }
+            if (!validPhoneKey(phone)) { alert('❌ 請填電話頭5位（系統只儲存頭5位）。'); return; }
             try {
-                // update 而唔係 set：保留 profile 其他欄位（visitCount、匯入欄位等）
-                await withTimeout(dbRef('profiles/' + phone).update({
-                    customerName: name,
+                const baseProfile = mergedRawProfile(phone);
+                const hadLegacy = baseProfile._hasLegacyKey;
+                delete baseProfile._hasLegacyKey;
+                // 舊完整號碼檔案嘅欄位一併複製入頭5位檔案（唔刪舊 key，清理按鈕先刪）；
+                // 表單欄位覆蓋，key 只用頭5位
+                await withTimeout(dbRef('profiles/' + phone).update(Object.assign({}, baseProfile, {
+                    customerName: scrubText(name),
                     status: document.getElementById('crm-form-status').value,
-                    lastTeacher: document.getElementById('crm-form-teacher').value.trim(),
-                    preferredStyle: document.getElementById('crm-form-pref').value.trim(),
-                    traits: document.getElementById('crm-form-traits').value.trim(),
+                    lastTeacher: scrubText(document.getElementById('crm-form-teacher').value.trim()),
+                    preferredStyle: scrubText(document.getElementById('crm-form-pref').value.trim()),
+                    traits: scrubText(document.getElementById('crm-form-traits').value.trim()),
                     timestamp: Date.now()
-                }), 10000, '儲存顧客檔案');
-                showToast('🎉 顧客檔案已儲存到雲端 CRM！');
+                })), 10000, '儲存顧客檔案');
+                showToast(hadLegacy
+                    ? '🎉 已儲存到頭5位檔案。舊完整號碼檔案仲喺度，請用「🧹 清理舊電話」一次過刪除。'
+                    : '🎉 顧客檔案已儲存到雲端 CRM（電話頭5位）！');
                 closeCRMModal();
             } catch (err) { alert('儲存顧客檔案失敗：' + errText(err)); }
         }
@@ -1183,7 +1228,7 @@
             if (!requireManager('AI 批次提取')) return;
             const phone = normalizePhone(document.getElementById('batch-crm-phone').value);
             const chats = document.getElementById('batch-crm-chats').value.trim();
-            if (!validPhoneKey(phone)) { alert('❌ 請填正確手機號碼（8 位，+852 亦可）！'); return; }
+            if (!validPhoneKey(phone)) { alert('❌ 請填電話頭5位（系統只儲存頭5位）！'); return; }
             if (!chats) { alert('❌ 請黏貼歷史聊天記錄！'); return; }
             showToast('⏳ 正在調用 Gemini AI 深度閱讀歷史對話中...');
             const systemPrompt = `你是一個專業的水晶閣美睫美甲沙龍 CRM 大數據分析專家。
@@ -1197,13 +1242,15 @@
 }`;
             try {
                 const resultText = await callGemini({
-                    contents: [{ role: 'user', parts: [{ text: '顧客手機號: ' + phone + '\n對話記錄:\n' + chats }] }],
+                    // 只傳頭5位俾 AI；對話文字入面嘅長數字串先截斷，完整號碼唔外傳
+                    contents: [{ role: 'user', parts: [{ text: '顧客電話頭5位: ' + phone + '\n對話記錄:\n' + scrubText(chats) }] }],
                     systemInstruction: { parts: [{ text: systemPrompt }] }
                 });
                 const parsed = JSON.parse(resultText.replace(/```json/gi, '').replace(/```/g, '').trim());
-                const existing = rawProfiles[phone] || {};
+                const existing = mergedRawProfile(phone);
                 const merged = lastCrmMap[phone] || {};
-                const update = { timestamp: Date.now() };
+                const update = Object.assign({}, existing, { timestamp: Date.now() });
+                delete update._hasLegacyKey;
                 // 合併而唔係覆蓋：已有資料保留，新特徵附加；已有預約客唔降級
                 const mergeText = (oldVal, newVal) => {
                     const o = String(oldVal || '').trim(), n = String(newVal || '').trim();
@@ -1211,17 +1258,17 @@
                     if (!o || o === '無' || o === '無紀錄') return n;
                     return o.includes(n) ? o : o + '；' + n;
                 };
-                if (parsed.customerName && parsed.customerName !== '親愛的顧客' && !existing.customerName) update.customerName = parsed.customerName;
-                else if (!existing.customerName && merged.name) update.customerName = merged.name;
-                const pref = mergeText(existing.preferredStyle, parsed.preferredStyle);
-                if (pref) update.preferredStyle = pref;
-                const traits = mergeText(existing.traits, parsed.traits);
-                if (traits) update.traits = traits;
-                if (parsed.lastTeacher && parsed.lastTeacher !== '無') update.lastTeacher = parsed.lastTeacher;
+                if (parsed.customerName && parsed.customerName !== '親愛的顧客' && !existing.customerName) update.customerName = scrubText(parsed.customerName);
+                else if (!existing.customerName && merged.name) update.customerName = scrubText(merged.name);
+                const pref = mergeText(existing.preferredStyle, scrubText(parsed.preferredStyle || ''));
+                if (pref) update.preferredStyle = scrubText(pref);
+                const traits = mergeText(existing.traits, scrubText(parsed.traits || ''));
+                if (traits) update.traits = scrubText(traits);
+                if (parsed.lastTeacher && parsed.lastTeacher !== '無') update.lastTeacher = scrubText(parsed.lastTeacher);
                 else if (!existing.lastTeacher && merged.lastTeacher) update.lastTeacher = merged.lastTeacher;
                 if (existing.status !== 'Active Booker' && merged.status !== 'Active Booker') update.status = existing.status || 'Inquiring';
                 await withTimeout(dbRef('profiles/' + phone).update(update), 10000, '儲存 CRM 特徵');
-                showToast('🎉 成功分析！已合併更新 CRM 檔案 ' + phone + '（無降級、無覆蓋原有紀錄）。');
+                showToast('🎉 成功分析！已合併更新 CRM 檔案（電話頭5位 ' + phone + '，無降級、無覆蓋原有紀錄）。');
                 document.getElementById('batch-crm-chats').value = '';
             } catch (err) {
                 alert('❌ AI 批次分析提取失敗：' + errText(err));
@@ -1391,7 +1438,8 @@
                 '<div class="bg-amber-50 rounded-xl p-3 text-center"><div class="font-extrabold text-amber-900">待確認預留</div>' +
                 '<div class="text-2xl font-extrabold">' + dayList.filter(b => b.statusNormalized === 'held').length + '</div>' +
                 '<div class="text-xs text-gray-500">' + esc(date) + '，' + esc(holdMinutes) + ' 分鐘內確認</div></div>';
-            const q = (document.getElementById('integrated-search').value || '').trim().toLowerCase();
+            const qRaw = (document.getElementById('integrated-search').value || '').trim().toLowerCase();
+            const q = /^\+?[\d\s-]{5,}$/.test(qRaw) ? (normalizePhone(qRaw) || qRaw) : qRaw; // 填全號都只對頭5位
             const shopFilter = document.getElementById('integrated-shop-filter').value;
             const searching = !!q;
             // 搜尋跨已載入月份；無搜尋時只睇查詢日
@@ -1407,7 +1455,7 @@
                 '<div class="border-b py-2 text-sm">' +
                 (searching || !b.shop ? '<span class="font-bold text-gray-500">' + esc(b.date) + '</span> ' : '') +
                 '<b>' + esc(b.start) + '–' + esc(b.end) + '</b> ' + esc(b.customer) + '<br>' +
-                '<span class="text-gray-600">' + esc(b.staffName) + '｜' + esc(b.item || b.serviceType || '') + '｜' + esc(b.phone) + (b.deposit ? '｜定金 ' + esc(b.deposit) : '') + '</span><br>' +
+                '<span class="text-gray-600">' + esc(b.staffName) + '｜' + esc(b.item || b.serviceType || '') + (normalizePhone(b.phone) ? '｜電話頭5位 ' + esc(normalizePhone(b.phone)) : '') + (b.deposit ? '｜定金 ' + esc(b.deposit) : '') + '</span><br>' +
                 (b.remarks ? '<span class="text-xs text-gray-500">' + esc(b.remarks) + '</span><br>' : '') +
                 '<span class="text-xs font-bold ' + (b.statusNormalized === 'held' ? 'text-amber-600' : 'text-emerald-600') + '">' +
                 (b.statusNormalized === 'held' ? '⏳ 預留中' : '✅ 已確認') + '</span>' +
@@ -1522,7 +1570,7 @@
                 loadEverything();
             } catch (err) { alert('改期失敗：' + errText(err) + '\n舊預約無改動（除非上面另有說明）。'); }
         }
-        // ===== V12.4.1 匯入提醒事項預約 =====
+        // ===== V12.4.2 匯入提醒事項預約 =====
         var remindersImportResolved = null;
         async function readRemindersImportItems() {
             var text = (document.getElementById('reminders-import-text').value || '').trim();
@@ -1572,12 +1620,12 @@
                     resolved.filter(function (b) { return b.duplicate; }).length + ' 筆）' +
                     (empCount ? '' : '<br><span class="text-red-700">⚠️ 測試區未有員工資料，分店推算唔準，請先喺排班頁匯入正式版資料。</span>') + '</p>';
                 box.innerHTML = head + '<table class="w-full text-xs border-collapse bg-white"><thead><tr class="bg-pink-100">' +
-                    ['日期時間','顧客','電話','服務','師傅','分店','備註／警告'].map(function (h) { return '<th class="border p-2 text-left">' + h + '</th>'; }).join('') +
+                    ['日期時間','顧客','電話頭5位','服務','師傅','分店','備註／警告'].map(function (h) { return '<th class="border p-2 text-left">' + h + '</th>'; }).join('') +
                     '</tr></thead><tbody>' + resolved.map(function (b) {
                         return '<tr class="' + (b.duplicate ? 'opacity-50' : '') + '">' +
                             '<td class="border p-2 whitespace-nowrap">' + esc(b.date) + ' ' + esc(b.start) + '–' + esc(b.end) + '</td>' +
                             '<td class="border p-2">' + esc(b.customer || '（無名）') + '</td>' +
-                            '<td class="border p-2">' + esc(b.phone || '—') + '</td>' +
+                            '<td class="border p-2">' + esc(normalizePhone(b.phone) || '—') + '</td>' +
                             '<td class="border p-2">' + esc(b.serviceLabel) + '（' + esc(b.duration) + '分鐘）</td>' +
                             '<td class="border p-2">' + (b.unassigned ? '<b class="text-amber-700">待安排</b>' : esc(b.staffName)) + '</td>' +
                             '<td class="border p-2 font-bold">' + esc(b.shop) + '</td>' +
@@ -1627,17 +1675,17 @@
                 var excludeRef = { id: b.id, staffName: b.staffName, dayKey: b.dayKey, monthKey: b.monthKey };
                 var checkCtx = Object.assign({}, ctx, { bookings: ctx.bookings.filter(function (x) { return bookingKey(x) !== bookingKey(b); }) });
                 var v = C.validateCandidate(checkCtx, cand, excludeRef);
-                // 電話尾數唔係完整號碼，唔好俾電話格式擋住安排
+                // 電話只存頭5位，唔好俾電話格式擋住安排
                 var reasons = v.reasons.filter(function (r) { return r.indexOf('電話') < 0; });
                 if (reasons.length) { alert('安排唔到：\n' + reasons.join('\n')); return; }
                 var res = await withTimeout(C.createBookingAtomic(database, Object.assign({}, checkCtx, { bookings: checkCtx.bookings.map(function (x) {
                     return (b.phone && C.normalizePhone(x.phone) === C.normalizePhone(b.phone)) ? Object.assign({}, x, { phone: '' }) : x;
                 }) }), Object.assign({}, cand, { phone: '' }), excludeRef), 15000, '安排師傅');
                 if (!res.ok) { alert('安排唔到：\n' + (res.reasons || []).join('\n')); return; }
-                // 補返電話尾數同取消舊待安排筆
+                // 補返電話頭5位同取消舊待安排筆
                 var newB = { monthKey: res.monthKey, staffName: staff, dayKey: res.dayKey, id: res.id };
                 try {
-                    await withTimeout(dbRef('bookings/' + res.monthKey + '/' + staff + '/' + res.dayKey + '/' + res.id).update({ phone: b.phone || '', phoneLast4: String(b.phone || '').slice(-4) }), 10000, '補電話');
+                    await withTimeout(dbRef('bookings/' + res.monthKey + '/' + staff + '/' + res.dayKey + '/' + res.id).update({ phone: normalizePhone(b.phone), phoneFirst5: normalizePhone(b.phone), phoneLast4: normalizePhone(b.phone) }), 10000, '補電話');
                     await withTimeout(C.updateBookingStatus(database, b, 'cancelled', { holdExpiresAt: null, assignedTo: res.id }), 10000, '取消待安排');
                 } catch (e2) {
                     alert('⚠️ 已安排 ' + staff + '（' + a.shop + '），但清理舊待安排紀錄失敗：' + errText(e2) + '。請喺看板手動取消舊嗰筆「待安排」。');
@@ -1645,6 +1693,43 @@
                 showToast('已安排 ' + staff + '（' + a.shop + '）');
                 loadEverything();
             } catch (err) { alert('安排師傅失敗：' + errText(err)); }
+        }
+        // ===== V12.4.2 一鍵清理舊電話（管理員專屬，只寫測試區節點）=====
+        async function cleanupLegacyPhones() {
+            if (!requireManager('清理舊電話')) return;
+            const msg = document.getElementById('phone-cleanup-msg');
+            msg.textContent = '掃描緊測試區全部月份預約同顧客檔案…';
+            try {
+                const read = async function (path) {
+                    const snap = await withTimeout(dbRef(path).once('value'), 15000, path);
+                    return snap.exists() ? snap.val() : {};
+                };
+                const bookingsRaw = await read('bookings');
+                const profilesRaw = await read('profiles');
+                const plan = C.planPhoneCleanup(bookingsRaw, profilesRaw);
+                if (!plan.totalChanged) {
+                    msg.textContent = '✅ 掃描完成：預約 ' + plan.bookingScanned + ' 筆、顧客檔案 ' + plan.profileScanned +
+                        ' 個，全部已經只係電話頭5位，無需清理。';
+                    return;
+                }
+                const okGo = confirm('🧹 清理舊電話（只留頭5位）\n\n' +
+                    '• 預約：掃描 ' + plan.bookingScanned + ' 筆，其中 ' + plan.bookingChanged + ' 筆需要更新（電話改頭5位／備註截長數字）\n' +
+                    '• 顧客檔案：掃描 ' + plan.profileScanned + ' 個，其中 ' + plan.profileChanged + ' 個需要更新' +
+                    (plan.profileRekeyed ? '（' + plan.profileRekeyed + ' 個舊完整號碼 key 會改做頭5位並刪除舊 key' +
+                        (plan.profileMerged ? '，' + plan.profileMerged + ' 個會同現有頭5位檔案合併' : '') + '）' : '') + '\n\n' +
+                    '只寫測試區預約同顧客檔案節點，正式版唔受影響。確定執行？');
+                if (!okGo) { msg.textContent = '已取消，未改任何資料。'; return; }
+                msg.textContent = '清理緊（transaction 寫入，唔會洗走期間新入嘅預約）…';
+                const res = await withTimeout(C.runPhoneCleanup(database), 30000, '清理舊電話');
+                msg.textContent = '✅ 清理完成：預約更新 ' + res.bookingChanged + '／' + res.bookingScanned +
+                    ' 筆；顧客檔案更新 ' + res.profileChanged + '／' + res.profileScanned + ' 個' +
+                    (res.profileRekeyed ? '（舊 key 改頭5位 ' + res.profileRekeyed + ' 個，合併 ' + res.profileMerged + ' 個）' : '') +
+                    '。而家測試區只儲存電話頭5位。';
+                showToast('🧹 舊電話清理完成，只留頭5位');
+                loadEverything();
+            } catch (err) {
+                msg.textContent = '❌ 清理失敗：' + errText(err) + '（未完成嘅部分無改動，可再試）';
+            }
         }
         function populateManualForm(employees) {
             if (!C) return;
@@ -1678,12 +1763,12 @@
                 start: document.getElementById('manual-time').value,
                 duration: svc ? svc.duration : 0, serviceIds: [serviceId],
                 item: svc ? svc.zh : '', serviceType: svc ? svc.category : '',
-                customer: document.getElementById('manual-name').value.trim(), phone,
+                customer: scrubText(document.getElementById('manual-name').value.trim()), phone,
                 source: document.getElementById('manual-source').value, status: 'confirmed', allowPast: true
             };
             if (!C.parseDate(date)) { msg.textContent = '請揀正確日期。'; return; }
             if (!C.extractTime(cand.start)) { msg.textContent = '請填開始時間。'; return; }
-            if (!cand.customer || !validPhoneKey(phone)) { msg.textContent = '請填顧客姓名同正確電話（8 位，+852 亦可）。'; return; }
+            if (!cand.customer || !validPhoneKey(phone)) { msg.textContent = '請填顧客姓名同電話頭5位（系統只儲存頭5位）。'; return; }
             msg.textContent = '檢查緊排班、座位同撞期…';
             try {
                 const ctx = await fetchContextForDate(date);
