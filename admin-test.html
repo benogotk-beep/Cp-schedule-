@@ -3,12 +3,12 @@
 <html lang="zh-HK">
 <head>
     <meta charset="UTF-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>水晶閣 | 決策中樞與預約綜合系統（測試版）</title>
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.3.1"></script>
+    <script src="shared-test.js?v=12.4"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -23,6 +23,9 @@
         .badge-status { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; }
         .status-inquiring { background: #e0f2fe; color: #0369a1; }
         .status-booker { background: #ecfdf5; color: #059669; }
+        button { min-height: 40px; }
+        input, select { min-height: 40px; }
+        summary { min-height: 40px; padding-top: 8px; }
     </style>
 </head>
 <body class="p-3 md:p-6">
@@ -30,34 +33,49 @@
       <div style="background:#fff;padding:28px;border-radius:16px;width:90%;max-width:360px;text-align:center;">
         <h2 style="font-weight:bold;margin-bottom:8px;">🧪 測試版後台登入</h2>
         <p style="font-size:12px;color:#6b7280;margin-bottom:14px;">請輸入排班測試版（test.html）設定嘅管理員密碼。未設定嘅話，先去 test.html 用 admin 完成首次設定。</p>
-        <input type="password" id="admin-test-pass" placeholder="管理員密碼" style="width:90%;padding:12px;border:2px solid #e5e7eb;border-radius:8px;text-align:center;margin-bottom:12px;">
-        <button onclick="adminTestLogin()" style="width:95%;background:#db2777;color:#fff;border:none;padding:12px;border-radius:8px;font-weight:bold;cursor:pointer;">登入</button>
+        <input type="password" id="admin-test-pass" placeholder="管理員密碼" style="width:90%;min-height:44px;padding:12px;border:2px solid #e5e7eb;border-radius:8px;text-align:center;margin-bottom:12px;">
+        <button onclick="adminTestLogin()" style="width:95%;min-height:44px;background:#db2777;color:#fff;border:none;padding:12px;border-radius:8px;font-weight:bold;cursor:pointer;">登入</button>
         <div id="admin-test-login-msg" style="font-size:12px;color:#dc2626;margin-top:10px;"></div>
       </div>
     </div>
     <script>
-      function adminTestLogin(){
-        const input=document.getElementById('admin-test-pass').value;
-        const msg=document.getElementById('admin-test-login-msg');
-        if(typeof firebase==='undefined'||!firebase.apps.length){ msg.innerText='資料庫未就緒，請稍候再試。'; return; }
-        Promise.race([firebase.database().ref('v12test_settings').once('value'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))]).then(snap=>{
-          const s=snap.exists()?snap.val():{};
-          if(!s.passManager){ msg.innerText='測試版未設定管理員密碼，請先去 test.html 完成首次設定。'; return; }
-          if(input===s.passManager){ sessionStorage.setItem('admin_test_ok','1'); document.getElementById('admin-test-login').style.display='none'; if(typeof loadEverything==='function') loadEverything(); }
-          else msg.innerText='密碼唔啱。';
-        }).catch(e=>{ msg.innerText='讀取設定失敗（'+((e&&e.message)||e)+'）。如係 permission denied，請檢查 Firebase Rules 是否開放 v12test_*；如係 timeout，請檢查網絡後再試。'; });
+      function adminPrefix(){ return (window.CPShared && window.CPShared.DB_PREFIX) || ''; }
+      function hasManagerSessionTop(){ try{ var s=window.CPShared && window.CPShared.loadLoginSession(); return !!(s && s.role==='manager'); }catch(e){ return false; } }
+      function adminLogout(){
+        try{ if(window.CPShared) window.CPShared.clearLoginSession(); }catch(e){}
+        try{ sessionStorage.removeItem(adminPrefix()+'gemini_api_key'); sessionStorage.removeItem('gemini_api_key'); }catch(e){}
+        location.href='test.html';
       }
-      if(sessionStorage.getItem('admin_test_ok')==='1'){ document.addEventListener('DOMContentLoaded',()=>{ const el=document.getElementById('admin-test-login'); if(el) el.style.display='none'; }); }
+      function adminTestLogin(){
+        var input=document.getElementById('admin-test-pass').value;
+        var msg=document.getElementById('admin-test-login-msg');
+        if(!window.CPShared){ msg.innerText='共用邏輯檔 shared-test.js 載入失敗，請檢查網絡後重新整理頁面。'; return; }
+        if(typeof firebase==='undefined'||!firebase.apps.length){ msg.innerText='資料庫未就緒（Firebase 載入失敗），請檢查網絡後重新整理頁面。'; return; }
+        Promise.race([firebase.database().ref(adminPrefix()+'settings').once('value'),new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'));},8000);})]).then(function(snap){
+          var s=snap.exists()?snap.val():{};
+          if(!s.passManager){ msg.innerText='測試版未設定管理員密碼，請先去 test.html 完成首次設定。'; return; }
+          if(input===s.passManager){
+            window.CPShared.saveLoginSession('manager','admin','');
+            document.getElementById('admin-test-login').style.display='none';
+            if(typeof loadEverything==='function') loadEverything();
+          } else msg.innerText='密碼唔啱。';
+        }).catch(function(e){ msg.innerText='讀取設定失敗（'+((e&&e.message)||e)+'）。如係 permission denied，請檢查 Firebase Rules 是否開放測試版節點；如係 timeout，請檢查網絡後再試。'; });
+      }
+      document.addEventListener('DOMContentLoaded',function(){
+        var pass=document.getElementById('admin-test-pass');
+        if(pass) pass.addEventListener('keydown',function(e){ if(e.key==='Enter') adminTestLogin(); });
+        if(hasManagerSessionTop()){ var el=document.getElementById('admin-test-login'); if(el) el.style.display='none'; }
+      });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.3.1 測試版 — 資料同正式版分開（v12test_），唔會影響正式預約／排班</div>
-<nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a></nav>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.3.1-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -72,11 +90,11 @@
 
     <!-- 🔗 V12.3 整合工作台：排班 -> 空檔 -> 預約 -> 後台/排班頁同步 -->
     <section class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6">
-      <h2 class="text-lg font-extrabold text-pink-900">🔗 今日一覽同快速處理</h2>
+      <h2 class="text-lg font-extrabold text-pink-900">🔗 查詢日一覽同快速處理</h2>
       <p class="text-xs text-gray-500 mt-1">呢度同排班頁、顧客預約頁讀同一份員工／假期／手動微調／預約資料。取消會保留紀錄但即時釋放時段。</p>
       <div id="integrated-glance" class="grid grid-cols-2 md:grid-cols-4 gap-3 my-4"></div>
       <div class="flex flex-col md:flex-row gap-3 mb-4">
-        <input id="integrated-search" class="flex-1 border rounded-xl p-3 font-bold" placeholder="🔍 搜尋顧客姓名／電話／師傅" oninput="renderIntegrated()">
+        <input id="integrated-search" class="flex-1 border rounded-xl p-3 font-bold" placeholder="🔍 搜尋已載入月份顧客／電話／師傅（查詢月＋下月＋未來 60 日）" oninput="renderIntegrated()">
         <select id="integrated-shop-filter" class="border rounded-xl p-3 font-bold" onchange="renderIntegrated()"><option value="">全部分店</option><option>F79A</option><option>G2</option><option>G38A</option></select>
       </div>
       <div id="integrated-board" class="grid md:grid-cols-3 gap-4"></div>
@@ -118,8 +136,8 @@
     <div id="section-matrix" class="max-w-7xl mx-auto">
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="p-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
-                <span class="text-sm font-bold text-gray-700">📌 15分鐘高密度預約時間矩陣</span>
-                <span class="text-xs text-gray-500">🟢 吉時 ｜ ⏳ 待審 ｜ ⏰ 自選特殊時段</span>
+                <span class="text-sm font-bold text-gray-700">📌 15分鐘高密度預約時間矩陣（按查詢日排班分店）</span>
+                <span class="text-xs text-gray-500">✅ 已確認 ｜ ⏳ 預留中（取消咗唔顯示）</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-xs border-collapse table-fixed min-width-[1000px]" id="matrix-table-canvas"></table>
@@ -132,7 +150,7 @@
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
             <div class="mb-4">
                 <h3 class="text-lg font-bold text-gray-900">📋 未完成預約總覽 (未來 60 天未到預約)</h3>
-                <p class="text-xs text-gray-500 mt-1">系統已自動過濾過去的歷史，僅顯示從今天起尚未進行的預約項目。</p>
+                <p class="text-xs text-gray-500 mt-1">只顯示今日起未來 60 日內仍有效嘅預約（已取消／已過期預留唔顯示）。</p>
             </div>
             
             <div class="overflow-x-auto">
@@ -140,6 +158,7 @@
                     <thead>
                         <tr class="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
                             <th class="p-3">預約日期</th>
+                            <th class="p-3">分店</th>
                             <th class="p-3">時段</th>
                             <th class="p-3">顧客姓名</th>
                             <th class="p-3">聯絡電話 (WhatsApp)</th>
@@ -152,7 +171,7 @@
                         </tr>
                     </thead>
                     <tbody id="upcoming-bookings-tbody">
-                        <tr><td colspan="10" class="p-6 text-center text-gray-400 font-bold">載入未來預約數據中...</td></tr>
+                        <tr><td colspan="11" class="p-6 text-center text-gray-400 font-bold">載入未來預約數據中...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -167,12 +186,12 @@
                 📥 WhatsApp 歷史對話一鍵 AI 批次提取特徵 (不計通訊費)
             </h3>
             <p class="text-xs text-gray-500 mb-4">
-                你可以直接將另一個 WhatsApp 號碼中的「整段客戶對話」複製並貼到下方。AI 會自動剖析該客人的真實姓名、喜好偏好、對話特徵，並直接錄入或覆蓋對應的手機 CRM 中！
+                你可以直接將另一個 WhatsApp 號碼中的「整段客戶對話」複製並貼到下方。AI 會自動剖析該客人的真實姓名、喜好偏好、對話特徵，並合併更新對應的手機 CRM（唔會降級已有預約客）！
             </p>
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div class="md:col-span-3">
                     <label class="text-xs font-bold text-gray-600 block mb-1">該客人的手機號碼 (必填 Key):</label>
-                    <input type="text" id="batch-crm-phone" placeholder="例如: 85290000000" class="w-full bg-white p-2.5 rounded-lg border border-gray-200 text-sm font-bold outline-none">
+                    <input type="text" id="batch-crm-phone" placeholder="例如: 91234567（+852 亦可）" class="w-full bg-white p-2.5 rounded-lg border border-gray-200 text-sm font-bold outline-none">
                 </div>
                 <div class="md:col-span-7">
                     <label class="text-xs font-bold text-gray-600 block mb-1">貼入 WhatsApp 歷史聊天文字段落:</label>
@@ -188,7 +207,7 @@
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900">📇 顧客消費與對話諮詢深度庫 (CRM)</h3>
-                    <p class="text-xs text-gray-500 mt-1">深度整合預約客與諮詢客。AI 機器人 Crystal 會在 WhatsApp 自動抓取特徵並實時歸入此處。</p>
+                    <p class="text-xs text-gray-500 mt-1">深度整合預約客與諮詢客。測試版未接 WhatsApp，唔會自動抓取對話；特徵要靠上方批次提取或手動編輯。</p>
                 </div>
                 <button class="bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold px-4 py-2 rounded-lg" onclick="openCRMModal()">+ 手動新增顧客檔案</button>
             </div>
@@ -213,7 +232,7 @@
                             <th class="p-3">熟絡/指名師傅</th>
                             <th class="p-3">顧客喜好與避諱紀錄</th>
                             <th class="p-3">AI 深度提取特徵 (對話中)</th>
-                            <th class="p-3">累計互動次數</th>
+                            <th class="p-3">預約次數（查詢月＋下月）</th>
                             <th class="p-3">最後通訊時間</th>
                             <th class="p-3" style="text-align:center;">操作</th>
                         </tr>
@@ -233,7 +252,7 @@
             <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-gray-200 p-6 flex flex-col gap-6 max-h-[85vh] overflow-y-auto">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900">🤖 AI 助理人設與動態知識庫設定</h3>
-                    <p class="text-xs text-gray-500 mt-1">在這裡設定的語氣與規則將會在「0.1秒內」直接同步給 WhatsApp 機器人 Crystal。</p>
+                    <p class="text-xs text-gray-500 mt-1">在這裡設定的語氣與規則會儲存到測試版資料庫。⚠️ 測試版未接 WhatsApp，唔會自動同步俾任何機器人；沙盒會用表單現值測試。</p>
                 </div>
 
                 <div class="border-t border-gray-100 pt-4">
@@ -282,7 +301,7 @@
                 </div>
 
                 <div class="flex justify-end pt-4 border-t border-gray-100">
-                    <button class="bg-pink-700 hover:bg-pink-800 text-white text-sm font-bold px-6 py-2.5 rounded-xl w-full" onclick="saveAISettingsToCloud()">💾 儲存並發佈 AI 智控配置</button>
+                    <button class="bg-pink-700 hover:bg-pink-800 text-white text-sm font-bold px-6 py-2.5 rounded-xl w-full" onclick="saveAISettingsToCloud()">💾 儲存 AI 設定（測試版，未接 WhatsApp）</button>
                 </div>
             </div>
 
@@ -290,12 +309,12 @@
             <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-gray-200 p-6 flex flex-col h-[650px] lg:h-auto">
                 <div class="mb-4">
                     <h3 class="text-lg font-bold text-gray-900">🧪 AI 測試沙盒對話窗</h3>
-                    <p class="text-xs text-gray-500 mt-1">調試專用，不產生任何通訊費用！隨時測試 AI 的對答表現、店規和 60 天排程查空檔能力。</p>
+                    <p class="text-xs text-gray-500 mt-1">調試專用，不產生任何通訊費用！測試 AI 對答同店規；沙盒會附上已載入嘅未來 7 日預約數量摘要，但唔係即時空檔保證，唔會寫入任何預約。</p>
                 </div>
                 
                 <div id="sandbox-messages-box" class="flex-grow overflow-y-auto bg-gray-50 rounded-xl p-4 mb-4 border border-gray-100 space-y-3 max-h-[420px] min-h-[320px]">
                     <div class="bg-white p-3 rounded-lg shadow-sm border border-gray-100 text-xs text-gray-700 leading-relaxed max-w-[85%]">
-                        Hello 靚靚！我是 Crystal 🔮 您可以在下方輸入對答，測試我的最新人設、分店導航與 60 天預約功能唷！
+                        Hello 靚靚！我是 Crystal 🔮 您可以在下方輸入對答，測試人設同分店導航。沙盒唔會真係建立預約。
                     </div>
                 </div>
                 
@@ -313,7 +332,7 @@
             <div class="flex justify-between items-center mb-6">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900">👥 員工名單與專屬編號 (單一資料源)</h3>
-                    <p class="text-xs text-gray-500 mt-1">在這裡設定的員工編號會自動、動態被所有預約及看板頁面截取使用。</p>
+                    <p class="text-xs text-gray-500 mt-1">在這裡設定的員工編號會被預約及看板頁面使用。工號缺失時系統唔會估編號，請喺呢度填返先儲存。</p>
                 </div>
                 <button class="bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold px-4 py-2 rounded-lg" onclick="addNewEmployeeRow()">+ 新增員工</button>
             </div>
@@ -326,7 +345,7 @@
                             <th class="p-3">姓名</th>
                             <th class="p-3">職級 Role</th>
                             <th class="p-3">分店 P_Shops</th>
-                            <th class="p-3">常規班次 Times</th><th class="p-3">可做服務 Skills<br><span class="font-normal">nail/lash/brows，留空=全部（待確認）</span></th>
+                            <th class="p-3">常規班次 Times</th><th class="p-3">可做服務 Skills<br><span class="font-normal">nail 美甲 / lash 美睫 / brows 紋繡，留空=全部（待確認）</span></th>
                             <th class="p-3">操作</th>
                         </tr>
                     </thead>
@@ -343,9 +362,9 @@
     <div id="section-analytics" class="max-w-7xl mx-auto hidden">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center">
-                <span class="text-gray-500 text-xs font-bold block mb-2">📊 當月預約總量 (Total Bookings)</span>
+                <span class="text-gray-500 text-xs font-bold block mb-2">📊 <span id="stat-month-label">查詢月</span>預約總量 (Total Bookings)</span>
                 <h1 class="text-5xl font-extrabold text-pink-700" id="stat-total-bookings">0</h1>
-                <p class="text-[11px] text-gray-400 mt-2" id="stat-total-label">當月累計有效預約數量</p>
+                <p class="text-[11px] text-gray-400 mt-2" id="stat-total-label">查詢月有效預約數量</p>
             </div>
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
                 <span class="text-gray-500 text-xs font-bold block mb-3 text-center">🎁 預約項目比例分佈 (Services Breakdown)</span>
@@ -411,32 +430,178 @@
             messagingSenderId: "136891249500",
             appId: "1:136891249500:web:f3278b3ce642dc8d454799"
         };
-        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-        const database = firebase.database();
-
-        // 🌟 master 預設工號庫（大小寫容錯與多重映射）
-        const defaultStaffIds = {
-            "阿平": "101", "RUBY": "102", "如意": "103", "影": "105", "慧嫻": "106",
-            "二妹": "107", "TT": "108", "CICI": "109", "Cici": "109", "珍": "110", "JACKIE": "111", "Jackie": "111",
-            "澄澄": "113", "ALICE": "115", "阿璇": "116", "MANDY婷": "117", "Mandy婷": "117", "妙妙": "118",
-            "葉子": "119", "LUCIA": "120", "Lucia": "120", "AMY": "121", "小茹": "122", "文君": "123"
-        };
+        // ===== 載入守護：shared-test.js / Firebase CDN 失敗要有可見訊息，唔好成頁死機 =====
+        const C = window.CPShared || null;
+        let database = null;
+        let adminLoadError = '';
+        try {
+            if (typeof firebase === 'undefined' || !firebase.database) throw new Error('Firebase SDK 未載入');
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            database = firebase.database();
+        } catch (e) { adminLoadError = 'Firebase 載入失敗：' + ((e && e.message) || e); }
+        if (!C) adminLoadError = (adminLoadError ? adminLoadError + '；' : '') + '共用邏輯檔 shared-test.js 未載入';
 
         var employeesList = [];
         var holidaysData = {};
         var bookingsData = {};
-        var nextMonthBookingsData = {}; 
-        var staffIds = {}; 
-        var rawProfiles = {}; var overridesData={}; var bookingSettings=window.CPShared.mergeSettings(); var integratedBookings=[];
+        var nextMonthBookingsData = {};
+        var bookingsByMonth = {};
+        var queryMonthKey = '', nextMonthKeyGlobal = '';
+        var staffIds = {};
+        var rawProfiles = {}; var overridesData = {};
+        var bookingSettings = C ? C.mergeSettings() : { seats: {}, holdMinutes: 10 };
+        var integratedBookings = []; var upcomingBookingsCache = []; var lastCrmMap = {};
+        var crmListenerStarted = false; var loadSeq = 0;
+        var dirty = { staff: false, ai: false, settings: false, manual: false };
         var sandboxHistory = [
-            { role: "model", parts: [{ text: "Hello 靚靚！我是 Crystal 🔮 您可以在下方輸入對答，測試我的最新人設、分店導航與 60 天預約功能唷！" }] }
+            { role: "model", parts: [{ text: "Hello 靚靚！我是 Crystal 🔮 您可以在下方輸入對答，測試人設同分店導航。沙盒唔會真係建立預約。" }] }
         ];
 
-        const t = new Date();
-        const formattedDate = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+        function esc(v) {
+            if (C && C.escapeHtml) return C.escapeHtml(v);
+            return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function dbPrefix() { return C ? C.DB_PREFIX : ''; }
+        function dbRef(path) { return database.ref(dbPrefix() + path); }
+        function geminiKeyName() { return dbPrefix() + 'gemini_api_key'; }
+        function errText(e) { return String((e && e.message) || e || '未知錯誤').slice(0, 300); }
+        function withTimeout(promise, ms, label) {
+            return Promise.race([Promise.resolve(promise),
+                new Promise(function (_, rej) { setTimeout(function () { rej(new Error((label || '讀取') + '逾時（' + Math.round(ms / 1000) + ' 秒），請檢查網絡')); }, ms); })]);
+        }
+        function hasManagerSession() {
+            try { var s = C && C.loadLoginSession(); return !!(s && s.role === 'manager'); } catch (e) { return false; }
+        }
+        function showLoginOverlay() { var el = document.getElementById('admin-test-login'); if (el) el.style.display = 'flex'; }
+        function hideLoginOverlay() { var el = document.getElementById('admin-test-login'); if (el) el.style.display = 'none'; }
+        // 所有載入/寫入都經呢度把關：只認 CPShared manager session（連到期檢查），無平行旗標。
+        function requireManager(action) {
+            if (!C || !database) { alert('系統未就緒：' + (adminLoadError || '請重新整理頁面')); return false; }
+            if (!hasManagerSession()) {
+                showLoginOverlay();
+                showToast('登入已到期或未登入，請重新登入先可以' + (action || '操作'), 'error');
+                return false;
+            }
+            return true;
+        }
+        // 電話正規化：優先用 CPShared（平行修復），無就本地 fallback。+852/852 前綴統一，結果只含數字，先可以安全入 DB 路徑。
+        function normalizePhone(p) {
+            if (C && typeof C.normalizePhone === 'function') {
+                try { var r = C.normalizePhone(p); if (r != null && String(r) !== '') return String(r).replace(/[^\d]/g, ''); } catch (e) {}
+            }
+            var d = String(p == null ? '' : p).replace(/[^\d]/g, '');
+            if (d.indexOf('00852') === 0) d = d.slice(5);
+            else if (d.length === 11 && d.indexOf('852') === 0) d = d.slice(3);
+            return d;
+        }
+        function validPhoneKey(p) { return /^\d{8,15}$/.test(p); }
+        // Skills 同義詞：優先用 CPShared，fallback 本地映射（美甲/美睫/紋繡 -> nail/lash/brows）。
+        function normalizeSkillsInput(raw) {
+            var tokens = String(raw || '').split(/[,，、\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+            var syn = { '美甲': 'nail', 'nails': 'nail', '美睫': 'lash', '睫毛': 'lash', 'lashes': 'lash', '紋繡': 'brows', '紋眉': 'brows', '霧眉': 'brows', '眉': 'brows', 'brow': 'brows' };
+            if (C && C.SKILL_SYNONYMS && typeof C.SKILL_SYNONYMS === 'object') syn = Object.assign({}, syn, C.SKILL_SYNONYMS);
+            var serviceIds = {};
+            if (C && C.DEFAULT_SERVICES) C.DEFAULT_SERVICES.forEach(function (x) { serviceIds[String(x.id).toLowerCase()] = x.id; });
+            var out = [], unknown = [], converted = [];
+            tokens.forEach(function (tok) {
+                var low = tok.toLowerCase();
+                var mapped = null;
+                if (C && typeof C.normalizeSkill === 'function') { try { mapped = C.normalizeSkill(tok); } catch (e) {} }
+                if (!mapped) mapped = syn[tok] || syn[low] || null;
+                if (!mapped && (low === 'nail' || low === 'lash' || low === 'brows')) mapped = low;
+                if (!mapped && serviceIds[low]) mapped = serviceIds[low];
+                if (mapped) { if (mapped !== tok) converted.push(tok + '→' + mapped); if (out.indexOf(mapped) < 0) out.push(mapped); }
+                else unknown.push(tok);
+            });
+            return { value: out.join(', '), unknown: unknown, converted: converted };
+        }
+        function hkToday() {
+            try {
+                var s = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            } catch (e) {}
+            return C ? C.formatDate(new Date()) : '';
+        }
+        function hkNowMinutes() {
+            try {
+                var parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Hong_Kong', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+                var h = 0, m = 0;
+                parts.forEach(function (p) { if (p.type === 'hour') h = parseInt(p.value, 10) || 0; if (p.type === 'minute') m = parseInt(p.value, 10) || 0; });
+                return h * 60 + m;
+            } catch (e) { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+        }
+        function bookingKey(b) { return [b.monthKey, b.staffName, b.dayKey, b.id].join('|'); }
+        function allLoadedBookings() {
+            var out = [], seen = {};
+            Object.keys(bookingsByMonth).sort().forEach(function (mk) {
+                (C ? C.flattenBookings(bookingsByMonth[mk] || {}, mk) : []).forEach(function (b) {
+                    var k = bookingKey(b);
+                    if (!seen[k]) { seen[k] = 1; out.push(b); }
+                });
+            });
+            return out;
+        }
+        function findBookingByKey(key) {
+            var all = integratedBookings.concat(upcomingBookingsCache);
+            var hit = all.find(function (b) { return bookingKey(b) === String(key); });
+            if (hit) return hit;
+            var byId = all.filter(function (b) { return String(b.id) === String(key); });
+            return byId.length === 1 ? byId[0] : null;
+        }
+        function staffCode(name) { return staffIds[name] ? '#' + staffIds[name] : '無工號'; }
+
+        const formattedDate = hkToday();
         document.getElementById('query-date').value = formattedDate;
 
-        setTimeout(loadEverything, 200);
+        if (adminLoadError) {
+            var banner = document.createElement('div');
+            banner.style.cssText = 'background:#fee2e2;border:2px solid #dc2626;color:#7f1d1d;font-weight:bold;text-align:center;padding:12px;border-radius:10px;margin:10px;';
+            banner.textContent = '⚠️ ' + adminLoadError + '。請檢查網絡後重新整理頁面；未修好之前後台唔會載入或寫入任何資料。';
+            document.body.insertBefore(banner, document.body.children[1] || null);
+            var loginMsg = document.getElementById('admin-test-login-msg');
+            if (loginMsg) loginMsg.innerText = adminLoadError + '，請重新整理頁面。';
+        }
+
+        // 未儲存編輯保護：打緊嘅分頁唔會俾 loadEverything 重畫洗走
+        function markDirty(e) {
+            var t = e.target; if (!t || !t.closest) return;
+            if (t.closest('#staff-table-body')) dirty.staff = true;
+            else if (t.closest('#section-ai-control')) dirty.ai = true;
+            else if (/^(set-|dur-)/.test(t.id || '')) dirty.settings = true;
+            else if (/^manual-/.test(t.id || '')) dirty.manual = true;
+        }
+        document.addEventListener('input', markDirty);
+        document.addEventListener('change', markDirty);
+
+        // 所有動態按鈕用 data-* + 事件委派，唔拼 inline JS 字串（顧客名有引號都唔會破壞/注入）
+        document.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+            if (!btn) return;
+            var action = btn.getAttribute('data-action');
+            if (action === 'cancel-upcoming') cancelUpcomingBooking(btn.getAttribute('data-key'));
+            else if (action === 'cancel-integrated') cancelIntegratedBooking(btn.getAttribute('data-key'));
+            else if (action === 'reschedule') rescheduleBooking(btn.getAttribute('data-key'));
+            else if (action === 'crm-copy') copyCrmPhone(btn.getAttribute('data-phone'));
+            else if (action === 'crm-edit') openCRMModal(btn.getAttribute('data-phone'));
+            else if (action === 'delete-row') { var tr = btn.closest('tr'); if (tr) { tr.remove(); dirty.staff = true; } }
+            else if (action === 'delete-kb') { var row = btn.closest('.kb-field-row'); if (row) { row.remove(); dirty.ai = true; } }
+        });
+
+        // Session 到期/跨分頁登出即時再閘
+        setInterval(function () {
+            var el = document.getElementById('admin-test-login');
+            if (el && el.style.display === 'none' && !hasManagerSession()) {
+                showLoginOverlay();
+                showToast('登入已到期，請重新登入。', 'error');
+            }
+        }, 60000);
+        window.addEventListener('storage', function (e) {
+            if (C && e.key === C.SESSION_KEY && !hasManagerSession()) showLoginOverlay();
+        });
+
+        // 未登入唔載入任何後台資料；有有效 manager session 先載入
+        if (hasManagerSession()) { hideLoginOverlay(); setTimeout(loadEverything, 200); }
+        else showLoginOverlay();
 
         function timeToMins(tStr) {
             if (!tStr) return 0;
@@ -445,12 +610,15 @@
 
         function showToast(message, type = "success") {
             const container = document.getElementById('toast-container');
-            if(!container) return;
+            if (!container) return;
             const toast = document.createElement('div');
-            toast.className = `px-4 py-3 rounded-xl shadow-lg font-bold text-sm transition-all duration-300 transform translate-y-2 opacity-0 flex items-center gap-2 ${
-                type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'
-            }`;
-            toast.innerHTML = `<span>${type === 'success' ? '🟢' : '❌'}</span><span>${message}</span>`;
+            toast.className = 'px-4 py-3 rounded-xl shadow-lg font-bold text-sm transition-all duration-300 transform translate-y-2 opacity-0 flex items-center gap-2 ' +
+                (type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white');
+            const icon = document.createElement('span');
+            icon.textContent = type === 'success' ? '🟢' : '❌';
+            const text = document.createElement('span');
+            text.textContent = String(message == null ? '' : message);
+            toast.appendChild(icon); toast.appendChild(text);
             container.appendChild(toast);
             setTimeout(() => { toast.classList.remove('translate-y-2', 'opacity-0'); }, 10);
             setTimeout(() => {
@@ -477,517 +645,429 @@
             document.getElementById(`tab-btn-${tabId}`).className = "py-3 px-1 tab-active";
         }
 
-        function loadEverything() {
+        async function loadEverything() {
+            if (!requireManager('載入後台資料')) return;
             const dateVal = document.getElementById('query-date').value;
-            if(!dateVal) return;
-            const parts = dateVal.split('-');
-            const yearMonthKey = `${parts[0]}-${parts[1]}`;
-            const dayNum = parseInt(parts[2]);
-            const dayKey = `day_${dayNum}`;
-
-            let nextM = parseInt(parts[1]) + 1;
-            let nextY = parseInt(parts[0]);
-            if (nextM > 12) { nextM = 1; nextY++; }
-            const nextMonthKey = `${nextY}-${String(nextM).padStart(2,'0')}`;
-
-            Promise.all([
-                database.ref('v12test_employees').once('value'),
-                database.ref(`v12test_holidays/${yearMonthKey}`).once('value'),
-                database.ref(`v12test_bookings/${yearMonthKey}`).once('value'),
-                database.ref(`v12test_bookings/${nextMonthKey}`).once('value'),
-                database.ref(`v12test_overrides/${yearMonthKey}`).once('value'),
-                database.ref('v12test_booking_settings').once('value')
-            ]).then(([empSnap, holSnap, bookSnap, nextBookSnap, ovrSnap, setSnap]) => {
-                employeesList = empSnap.exists() ? empSnap.val() : [];
-                holidaysData = holSnap.exists() ? holSnap.val() : {};
-                bookingsData = bookSnap.exists() ? bookSnap.val() : {};
-                nextMonthBookingsData = nextBookSnap.exists() ? nextBookSnap.val() : {}; overridesData=ovrSnap.exists()?ovrSnap.val():{}; bookingSettings=window.CPShared.mergeSettings(setSnap.exists()?setSnap.val():{});
-
-                staffIds = Object.assign({}, defaultStaffIds);
-                const cleanEmployees = Array.isArray(employeesList) ? employeesList.filter(Boolean) : Object.values(employeesList).filter(Boolean);
-                
-                cleanEmployees.forEach(e => {
-                    if (e && e.name) {
-                        let key = e.name.trim().toUpperCase();
-                        if (!e.id || e.id === "100" || e.id === "") {
-                            e.id = defaultStaffIds[key] || "100";
-                        }
-                        staffIds[e.name] = e.id;
-                    }
-                });
-
-                const workingStaffs = cleanEmployees.filter(e => !(holidaysData[e.name] || []).includes(dayNum));
-
-                let timeSlots = [];
-                for (let h = 9; h <= 23; h++) {
-                    ['00', '15', '30', '45'].forEach(m => { timeSlots.push(`${String(h).padStart(2,'0')}:${m}`); });
-                }
-
-                renderMatrixCanvas(workingStaffs, timeSlots, bookingsData, dayKey);
-                renderStaffConfigTab(cleanEmployees);
-                runBusinessIntelligenceAnalytics(bookingsData);
-                
-                // 🚀 初始化未來預約與 CRM 監聽
-                renderUpcomingBookings(yearMonthKey, nextMonthKey); renderIntegrated(yearMonthKey,nextMonthKey); renderBookingSettingsForm(); populateManualForm(cleanEmployees);
-                startCRMListener();
-                loadAISettings();
-            }).catch(err => {
-                console.error("Firebase initialized data load failed: ", err);
-                showToast("雲端大腦資料同步中斷，請重整頁面！", "error");
+            const p = C.parseDate(dateVal);
+            if (!p) { showToast('查詢日期格式唔啱，請重新揀日期。', 'error'); return; }
+            const seq = ++loadSeq;
+            queryMonthKey = p.monthKey;
+            let nm = p.month + 1, ny = p.year; if (nm > 12) { nm = 1; ny++; }
+            nextMonthKeyGlobal = ny + '-' + String(nm).padStart(2, '0');
+            // 已載入月份 = 查詢月 + 下月 + 今日起未來 60 日涵蓋嘅月份（搜尋/未來表/CRM 共用）
+            const monthSet = {};
+            monthSet[queryMonthKey] = 1; monthSet[nextMonthKeyGlobal] = 1;
+            const today = hkToday(), limit = C.addDays(today, 60);
+            let cursor = today.slice(0, 7) + '-01';
+            for (let i = 0; i < 4 && cursor <= limit; i++) {
+                monthSet[cursor.slice(0, 7)] = 1;
+                const cp = C.parseDate(cursor);
+                let cm = cp.month + 1, cy = cp.year; if (cm > 12) { cm = 1; cy++; }
+                cursor = cy + '-' + String(cm).padStart(2, '0') + '-01';
+            }
+            const jobs = [
+                ['employees', 'employees'],
+                ['holidays', 'holidays/' + p.monthKey],
+                ['overrides', 'overrides/' + p.monthKey],
+                ['booking_settings', 'booking_settings']
+            ].concat(Object.keys(monthSet).sort().map(mk => ['bookings/' + mk, 'bookings/' + mk]));
+            // 每個節點獨立失敗隔離 + 10 秒逾時：一個節點被拒唔會拖死全部
+            const results = await Promise.all(jobs.map(async ([label, path]) => {
+                try {
+                    const snap = await withTimeout(dbRef(path).once('value'), 10000, label);
+                    return { label, ok: true, val: snap.exists() ? snap.val() : null };
+                } catch (e) { return { label, ok: false, error: e }; }
+            }));
+            if (seq !== loadSeq) return; // 較舊嘅載入結果唔覆寫新嘅
+            const get = label => results.find(r => r.label === label);
+            const failures = results.filter(r => !r.ok);
+            if (get('employees').ok) employeesList = get('employees').val || [];
+            if (get('holidays').ok) holidaysData = get('holidays').val || {};
+            if (get('overrides').ok) overridesData = get('overrides').val || {};
+            if (get('booking_settings').ok) bookingSettings = C.mergeSettings(get('booking_settings').val || {});
+            results.forEach(r => {
+                if (r.ok && r.label.indexOf('bookings/') === 0) bookingsByMonth[r.label.slice(9)] = r.val || {};
             });
+            bookingsData = bookingsByMonth[queryMonthKey] || {};
+            nextMonthBookingsData = bookingsByMonth[nextMonthKeyGlobal] || {};
+            integratedBookings = allLoadedBookings();
+
+            // 工號只認資料本身，缺失唔估編號（提示管理員去員工頁填返）
+            const cleanEmployees = C.migrateEmployees(employeesList);
+            staffIds = {};
+            cleanEmployees.forEach(e => { if (e.id) staffIds[e.name] = e.id; });
+            const missingIds = cleanEmployees.filter(e => !e.id).map(e => e.name);
+
+            renderMatrixCanvas(dateVal);
+            if (!dirty.staff) renderStaffConfigTab(cleanEmployees);
+            runBusinessIntelligenceAnalytics(bookingsData, queryMonthKey);
+            renderUpcomingBookings();
+            renderIntegrated();
+            if (!dirty.settings) renderBookingSettingsForm();
+            populateManualForm(cleanEmployees);
+            startCRMListener();
+            renderCRMRegistry();
+            if (!dirty.ai) loadAISettings();
+            if (missingIds.length) showToast('⚠️ 以下員工未有工號（系統唔會估編號）：' + missingIds.join('、') + '，請去員工頁填返。', 'error');
+            if (failures.length) {
+                showToast('部分資料載入失敗（' + failures.map(f => f.label).join('、') + '）：' + errText(failures[0].error) + '。其餘資料已照常顯示。', 'error');
+            }
         }
 
-        function renderMatrixCanvas(staffs, timeSlots, bookings, dayKey) {
+        function renderMatrixCanvas(dateVal) {
             const table = document.getElementById('matrix-table-canvas');
-            if(!table) return;
-            table.innerHTML = '';
-
-            let headerHtml = `<thead><tr class="bg-gray-100"><th class="time-col p-2 text-xs font-extrabold border">時間軸</th>`;
-            staffs.forEach(s => {
-                let code = staffIds[s.name] || "100";
-                headerHtml += `<th class="p-2 border text-center font-bold text-gray-700 min-w-[130px] text-xs">#${code}<br>${s.name}</th>`;
+            if (!table || !C) return;
+            const p = C.parseDate(dateVal);
+            const schedule = C.computeSchedule(dateVal, employeesList, holidaysData, overridesData);
+            const cols = [];
+            C.ALL_SHOPS.forEach(shop => {
+                (schedule.assignments || [])
+                    .filter(a => a && a.exists && a.name && !a.onLeave && a.shop === shop)
+                    .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')) || a.name.localeCompare(b.name))
+                    .forEach(a => cols.push({ shop, name: a.name, start: a.start || '', role: a.role || '' }));
             });
-            headerHtml += `</tr></thead><tbody>`;
-            table.innerHTML += headerHtml;
-
-            const safeBookings = bookings || {};
-
-            timeSlots.forEach(slotTime => {
-                let rowHtml = `<tr class="border-b"><td class="time-col p-1 text-[11px] border">${slotTime}</td>`;
-                let currentSlotMins = timeToMins(slotTime);
-
-                staffs.forEach(staff => {
-                    let rawBook = safeBookings[staff.name]?.[dayKey] || {};
-                    let staffDayBookings = Array.isArray(rawBook) ? rawBook : Object.values(rawBook);
-                    staffDayBookings = staffDayBookings.filter(Boolean);
-
-                    let matchedBooking = staffDayBookings.find(b => {
-                        let startMins = timeToMins(b.start);
-                        let endMins = timeToMins(b.end);
-                        let overlap = Math.max(0, Math.min(currentSlotMins + 15, endMins) - Math.max(currentSlotMins, startMins));
-                        return overlap > 5;
-                    });
-
-                    if (matchedBooking) {
-                        if (currentSlotMins === timeToMins(matchedBooking.start) || slotTime.endsWith('00')) {
-                            let badges = '';
-                            let bStatus = matchedBooking.status ? String(matchedBooking.status) : "";
-                            if (bStatus.includes('待審')) badges += `<span class="bg-amber-100 text-amber-700 border border-amber-200 px-1 py-0.5 rounded text-[9px] mr-1">⏳ 需批</span>`;
-                            if (bStatus.includes('特殊')) badges += `<span class="bg-orange-100 text-orange-700 border border-orange-200 px-1 py-0.5 rounded text-[9px] mr-1">⏰ 自選</span>`;
-                            if (bStatus.includes('吉時')) badges += `<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 px-1 py-0.5 rounded text-[9px] mr-1">🟢 吉時</span>`;
-
-                            let rem = matchedBooking.remarks ? String(matchedBooking.remarks) : '';
-                            if (rem.includes('趕時間')) badges += `<span class="bg-orange-50 text-orange-600 px-1 rounded text-[9px] mr-1 border border-orange-100">⚡ 趕</span>`;
-                            if (rem.includes('免拆甲')) badges += `<span class="bg-sky-50 text-sky-600 px-1 rounded text-[9px] mr-1 border border-sky-100">🚫 免</span>`;
-                            if (rem.includes('手腳同做')) badges += `<span class="bg-teal-50 text-teal-600 px-1 rounded text-[9px] mr-1 border border-teal-100">🤝 同</span>`;
-
-                            let last4 = matchedBooking.phoneLast4 || "0000";
-
-                            rowHtml += `<td class="cell-booked p-2 border align-top">
-                                        <div class="font-extrabold text-[11px] text-pink-900">${window.CPShared.escapeHtml(matchedBooking.customer)} (*${window.CPShared.escapeHtml(last4)})</div>
-                                        <div class="font-bold text-[10px] text-gray-700 mt-1">${window.CPShared.escapeHtml(matchedBooking.item||"")}</div>
-                                        <div class="text-[9px] text-gray-500 mt-1">🕒 ${matchedBooking.start}-${matchedBooking.end}</div>
-                                        <div class="mt-1.5 flex flex-wrap gap-1">${badges}</div>
-                                       </td>`;
-                        } else {
-                            rowHtml += `<td class="cell-booked p-1 border-r border-l" style="border-top:none; border-bottom:none; opacity:0.35;"></td>`;
+            const dayBookings = C.flattenBookings(bookingsData || {}, p ? p.monthKey : queryMonthKey)
+                .filter(b => b.date === dateVal && C.isActiveBooking(b));
+            // 排班表以外嘅師傅有預約都要顯示，唔好隱藏
+            dayBookings.forEach(b => {
+                if (!cols.some(c => c.name === b.staffName)) cols.push({ shop: '未排班', name: b.staffName, start: '', role: '' });
+            });
+            let html = '<thead><tr class="bg-gray-100"><th class="time-col p-2 text-xs font-extrabold border">時間軸</th>';
+            cols.forEach(c => {
+                html += '<th class="p-2 border text-center font-bold text-gray-700 min-w-[130px] text-xs">' +
+                    esc(c.shop) + '<br>' + esc(staffCode(c.name)) + ' ' + esc(c.name) +
+                    (c.start ? '<br><span class="font-normal text-gray-500">' + esc(c.start) + ' 返工</span>' : '') + '</th>';
+            });
+            html += '</tr></thead><tbody>';
+            for (let h = 9; h <= 23; h++) {
+                ['00', '15', '30', '45'].forEach(m => {
+                    const slotTime = String(h).padStart(2, '0') + ':' + m;
+                    const slotMins = timeToMins(slotTime);
+                    html += '<tr class="border-b"><td class="time-col p-1 text-[11px] border">' + esc(slotTime) + '</td>';
+                    cols.forEach(c => {
+                        const b = dayBookings.find(x => x.staffName === c.name &&
+                            (c.shop === '未排班' || !x.shop || x.shop === c.shop) &&
+                            timeToMins(x.start) < slotMins + 15 && slotMins < timeToMins(x.end));
+                        if (!b) { html += '<td class="p-1 border text-center hover:bg-gray-50"></td>'; return; }
+                        const startMins = timeToMins(b.start);
+                        const showText = slotMins === Math.max(9 * 60, Math.floor(startMins / 15) * 15);
+                        if (!showText) {
+                            html += '<td class="cell-booked p-1 border-r border-l" style="border-top:none;border-bottom:none;opacity:0.35;"></td>';
+                            return;
                         }
-                    } else {
-                        rowHtml += `<td class="p-1 border text-center hover:bg-gray-50 cursor-pointer"></td>`;
-                    }
+                        let badges = b.statusNormalized === 'held'
+                            ? '<span class="bg-amber-100 text-amber-700 border border-amber-200 px-1 py-0.5 rounded text-[9px] mr-1">⏳ 預留中</span>'
+                            : '<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 px-1 py-0.5 rounded text-[9px] mr-1">✅ 已確認</span>';
+                        if (!b.shop) badges += '<span class="bg-amber-50 text-amber-700 px-1 rounded text-[9px] mr-1 border border-amber-200">⚠️ 無分店</span>';
+                        const rem = String(b.remarks || '');
+                        if (rem.includes('趕時間')) badges += '<span class="bg-orange-50 text-orange-600 px-1 rounded text-[9px] mr-1 border border-orange-100">⚡ 趕</span>';
+                        if (rem.includes('免拆甲')) badges += '<span class="bg-sky-50 text-sky-600 px-1 rounded text-[9px] mr-1 border border-sky-100">🚫 免</span>';
+                        if (rem.includes('手腳同做')) badges += '<span class="bg-teal-50 text-teal-600 px-1 rounded text-[9px] mr-1 border border-teal-100">🤝 同</span>';
+                        html += '<td class="cell-booked p-2 border align-top">' +
+                            '<div class="font-extrabold text-[11px] text-pink-900">' + esc(b.customer) + ' (*' + esc(b.phoneLast4 || String(b.phone || '').slice(-4) || '----') + ')</div>' +
+                            '<div class="font-bold text-[10px] text-gray-700 mt-1">' + esc(b.item || b.serviceType || '') + '</div>' +
+                            '<div class="text-[9px] text-gray-500 mt-1">🕒 ' + esc(b.start) + '-' + esc(b.end) + '</div>' +
+                            '<div class="mt-1.5 flex flex-wrap gap-1">' + badges + '</div></td>';
+                    });
+                    html += '</tr>';
                 });
-                rowHtml += `</tr>`;
-                table.innerHTML += rowHtml;
-            });
+            }
+            table.innerHTML = html + '</tbody>';
         }
 
         // ==================== 📋 未完成預約總覽 (未來 60 天預約 - 帶全面高強度防禦性保護) ====================
-        function renderUpcomingBookings(currentMonthKey, nextMonthKey) {
+        function renderUpcomingBookings() {
             const tbody = document.getElementById('upcoming-bookings-tbody');
-            if(!tbody) return;
-            
+            if (!tbody || !C) return;
             try {
-                tbody.innerHTML = '';
-                const hkt = new Date(new Date().getTime() + 8 * 3600000);
-                const todayDay = hkt.getUTCDate();
-
-                let upcomingList = [];
-
-                function parseBookingsByMonth(bookings, monthKey, isCurrentMonth) {
-                    if (!bookings || typeof bookings !== 'object') return;
-                    
-                    Object.keys(bookings).forEach(staffName => {
-                        const staffB = bookings[staffName];
-                        if (!staffB || typeof staffB !== 'object') return;
-                        
-                        Object.keys(staffB).forEach(dayKey => {
-                            const dayNum = parseInt(dayKey.replace("day_", ""));
-                            if (isNaN(dayNum)) return;
-                            
-                            // 🟢 過濾當月過去的日期
-                            if(isCurrentMonth && dayNum < todayDay) return;
-
-                            const slots = staffB[dayKey];
-                            if (!slots || typeof slots !== 'object') return;
-                            
-                            Object.keys(slots).forEach(slotId => {
-                                const b = slots[slotId];
-                                if(b && typeof b === 'object') {
-                                    const status = b.status ? String(b.status) : "⏳ 待審";
-                                    
-                                    // 排除已取消、已拒絕的項目
-                                    if(!status.includes('取消') && !status.includes('rejected') && !status.includes('已拒絕')) {
-                                        upcomingList.push({
-                                            id: slotId,
-                                            monthKey: monthKey,
-                                            dayKey: dayKey,
-                                            dateNum: dayNum,
-                                            staffName: staffName,
-                                            customer: b.customer || "顧客",
-                                            phone: b.phone ? String(b.phone) : "無電話",
-                                            start: b.start || "12:00",
-                                            end: b.end || "13:30",
-                                            item: b.item || "常規項目",
-                                            serviceType: b.serviceType || "美甲",
-                                            status: status,
-                                            remarks: b.remarks ? String(b.remarks) : ""
-                                        });
-                                    }
-                                }
-                            });
-                        });
-                    });
-                }
-
-                parseBookingsByMonth(bookingsData || {}, currentMonthKey, true);
-                parseBookingsByMonth(nextMonthBookingsData || {}, nextMonthKey, false);
-
-                if(upcomingList.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-gray-400 font-bold">🙌 目前沒有任何未來的未完成預約。</td></tr>`;
+                const today = hkToday(), limit = C.addDays(today, 60), nowMins = hkNowMinutes();
+                const list = allLoadedBookings()
+                    .filter(b => C.isActiveBooking(b) && b.date >= today && b.date <= limit &&
+                        !(b.date === today && timeToMins(b.end) <= nowMins))
+                    .sort((a, b) => (a.date + a.start + a.staffName).localeCompare(b.date + b.start + b.staffName));
+                upcomingBookingsCache = list;
+                if (!list.length) {
+                    tbody.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-gray-400 font-bold">🙌 未來 60 日暫時無有效預約。</td></tr>';
                     return;
                 }
-
-                // 按年月、日期、時間升序排序
-                upcomingList.sort((a,b) => {
-                    if(a.monthKey !== b.monthKey) return a.monthKey.localeCompare(b.monthKey);
-                    if(a.dateNum !== b.dateNum) return a.dateNum - b.dateNum;
-                    return timeToMins(a.start) - timeToMins(b.start);
-                });
-
-                let html = "";
-                upcomingList.forEach(b => {
-                    let statusColor = b.status.includes('批准') ? 'text-emerald-600' : 'text-amber-600';
-                    html += `
-                        <tr class="border-b border-gray-100 hover:bg-gray-50">
-                            <td class="p-3 font-bold">${b.monthKey} ➔ ${b.dateNum} 號</td>
-                            <td class="p-3 font-extrabold text-blue-800">${b.start} - ${b.end}</td>
-                            <td class="p-3 font-bold text-gray-800">${b.customer}</td>
-                            <td class="p-3 text-pink-700 font-bold"><a href="https://wa.me/${b.phone}" target="_blank">💬 ${b.phone}</a></td>
-                            <td class="p-3"><span class="bg-pink-100 text-pink-800 font-bold px-2 py-1 rounded text-xs font-bold">#${staffIds[b.staffName] || '100'} ${b.staffName}</span></td>
-                            <td class="p-3 text-xs font-bold text-gray-700">${b.item}</td>
-                            <td class="p-3"><span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600 font-bold">${b.serviceType}</span></td>
-                            <td class="p-3 text-xs text-gray-500 max-w-[150px] truncate" title="${b.remarks}">${b.remarks || '無'}</td>
-                            <td class="p-3 font-bold ${statusColor}">${b.status}</td>
-                            <td class="p-3 text-center">
-                                <button class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold" onclick="cancelUpcomingBooking('${b.monthKey}', '${b.staffName}', '${b.dayKey}', '${b.id}', '${b.customer}')">取消</button>
-                            </td>
-                        </tr>
-                    `;
-                });
-                tbody.innerHTML = html;
+                tbody.innerHTML = list.map(b => {
+                    const phone = normalizePhone(b.phone);
+                    const wa = phone ? (phone.length === 8 ? '852' + phone : phone) : '';
+                    const statusLabel = b.statusNormalized === 'held' ? '⏳ 預留中' : '✅ 已確認';
+                    const statusColor = b.statusNormalized === 'held' ? 'text-amber-600' : 'text-emerald-600';
+                    return '<tr class="border-b border-gray-100 hover:bg-gray-50">' +
+                        '<td class="p-3 font-bold">' + esc(b.date) + '</td>' +
+                        '<td class="p-3 font-bold">' + (b.shop ? esc(b.shop) : '<span class="text-amber-700">⚠️ 無分店</span>') + '</td>' +
+                        '<td class="p-3 font-extrabold text-blue-800">' + esc(b.start) + ' - ' + esc(b.end) + '</td>' +
+                        '<td class="p-3 font-bold text-gray-800">' + esc(b.customer) + '</td>' +
+                        '<td class="p-3 text-pink-700 font-bold">' + (wa ? '<a href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">💬 ' + esc(phone) + '</a>' : '無電話') + '</td>' +
+                        '<td class="p-3"><span class="bg-pink-100 text-pink-800 font-bold px-2 py-1 rounded text-xs">' + esc(staffCode(b.staffName)) + ' ' + esc(b.staffName) + '</span></td>' +
+                        '<td class="p-3 text-xs font-bold text-gray-700">' + esc(b.item || '') + '</td>' +
+                        '<td class="p-3"><span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600 font-bold">' + esc(b.serviceType || '') + '</span></td>' +
+                        '<td class="p-3 text-xs text-gray-500 max-w-[150px] truncate" title="' + esc(b.remarks || '') + '">' + esc(b.remarks || '無') + '</td>' +
+                        '<td class="p-3 font-bold ' + statusColor + '">' + esc(statusLabel) + '</td>' +
+                        '<td class="p-3 text-center"><div class="flex gap-1.5 justify-center">' +
+                        '<button class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-2 rounded-lg font-bold" data-action="reschedule" data-key="' + esc(bookingKey(b)) + '">改期</button>' +
+                        '<button class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-3 py-2 rounded-lg font-bold" data-action="cancel-upcoming" data-key="' + esc(bookingKey(b)) + '">取消</button>' +
+                        '</div></td></tr>';
+                }).join('');
             } catch (err) {
-                console.error("Error inside renderUpcomingBookings: ", err);
-                tbody.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-rose-500 font-bold">❌ 預約總覽載入出錯：${err.message}</td></tr>`;
+                tbody.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-rose-500 font-bold">❌ 預約總覽載入出錯：' + esc(errText(err)) + '</td></tr>';
             }
         }
 
-        function cancelUpcomingBooking(monthKey, staffName, dayKey, bookingId, customer) {
-            if(confirm(`⚠️ 確定要取消「${customer}」在 ${monthKey} 的這筆預約嗎？\n取消後該老師的時間空檔將會重新被釋放！`)) {
-                database.ref(`v12test_bookings/${monthKey}/${staffName}/${dayKey}/${bookingId}`).update({status:'cancelled',updatedAt:Date.now(),holdExpiresAt:null}).then(() => {
-                    showToast(`🎉 成功取消並清除「${customer}」的預約，空檔已重新釋放！`);
-                    loadEverything();
-                }).catch(err => {
-                    alert("刪除預約失敗: " + err.message);
-                });
-            }
+        async function cancelUpcomingBooking(key) {
+            if (!requireManager('取消預約')) return;
+            const b = findBookingByKey(key);
+            if (!b) { alert('搵唔到呢筆預約（可能已更新），請重新整理後再試。'); return; }
+            if (!confirm('⚠️ 確定要取消「' + b.customer + '」' + b.date + ' ' + b.start + ' 嘅預約嗎？\n取消後時段會即時釋放，紀錄會保留。')) return;
+            try {
+                await withTimeout(C.updateBookingStatus(database, b, 'cancelled', { holdExpiresAt: null }), 10000, '取消預約');
+                showToast('🎉 已取消「' + b.customer + '」嘅預約，空檔已重新釋放！');
+                loadEverything();
+            } catch (err) { alert('取消預約失敗：' + errText(err)); }
         }
 
+        function staffRowHtml(e, isNew) {
+            const roles = ['Full-time', 'Part-time', '學徒'];
+            const roleOptions = roles.concat(roles.indexOf(e.role) < 0 && e.role ? [e.role] : [])
+                .map(r => '<option value="' + esc(r) + '"' + (e.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('');
+            return '<tr class="border-b border-gray-100 hover:bg-gray-50" data-orig-name="' + esc(isNew ? '' : e.name) + '" data-orig-id="' + esc(isNew ? '' : e.id) + '">' +
+                '<td class="p-3"><input type="text" class="staff-id-field w-16 p-2 border rounded text-center font-bold text-gray-700" value="' + esc(e.id) + '" placeholder="待填"></td>' +
+                '<td class="p-3"><input type="text" class="staff-name-field w-24 p-2 border rounded font-bold" value="' + esc(e.name) + '" placeholder="名字"></td>' +
+                '<td class="p-3"><select class="staff-role-field p-2 border rounded text-xs">' + roleOptions + '</select></td>' +
+                '<td class="p-3"><input type="text" class="staff-shops-field w-36 p-2 border rounded text-xs" value="' + esc(e.p_shops || '') + '" placeholder="F79A, G2, G38A"></td>' +
+                '<td class="p-3"><input type="text" class="staff-times-field w-40 p-2 border rounded text-xs" value="' + esc(e.times || '') + '" placeholder="12:00, 11:00, 13:00"></td>' +
+                '<td class="p-3"><input type="text" class="staff-skills-field w-40 p-2 border rounded text-xs" value="' + esc(e.skills || '') + '" placeholder="nail 美甲 / lash 美睫 / brows 紋繡，留空=全部"></td>' +
+                '<td class="p-3"><button class="text-red-500 hover:text-red-700 text-xs font-bold px-3 py-2" data-action="delete-row">❌ 刪除</button></td></tr>';
+        }
         function renderStaffConfigTab(staffs) {
             const tbody = document.getElementById('staff-table-body');
-            if(!tbody) return;
-            tbody.innerHTML = '';
-            staffs.forEach((e, idx) => {
-                let key = e.name.trim().toUpperCase();
-                let code = e.id || staffIds[e.name] || defaultStaffIds[key] || "100";
-                tbody.innerHTML += `
-                    <tr class="border-b border-gray-100 hover:bg-gray-50">
-                        <td class="p-3"><input type="text" class="staff-id-field w-16 p-1 border rounded text-center font-bold text-gray-700" value="${code}"></td>
-                        <td class="p-3"><input type="text" class="staff-name-field w-24 p-1 border rounded font-bold" value="${e.name}"></td>
-                        <td class="p-3">
-                            <select class="staff-role-field p-1 border rounded text-xs">
-                                <option value="Full-time" ${e.role==='Full-time'?'selected':''}>Full-time</option>
-                                <option value="Part-time" ${e.role==='Part-time'?'selected':''}>Part-time</option>
-                                <option value="學徒" ${e.role==='學徒'?'selected':''}>學徒</option>
-                            </select>
-                        </td>
-                        <td class="p-3"><input type="text" class="staff-shops-field w-36 p-1 border rounded text-xs" value="${e.p_shops||''}"></td>
-                        <td class="p-3"><input type="text" class="staff-times-field w-40 p-1 border rounded text-xs" value="${e.times||''}"></td><td class="p-3"><input type="text" class="staff-skills-field w-32 p-1 border rounded text-xs" value="${e.skills||''}" placeholder="留空=全部"></td>
-                        <td class="p-3"><button class="text-red-500 hover:text-red-700 text-xs font-bold" onclick="this.closest('tr').remove()">❌ 刪除</button></td>
-                    </tr>
-                `;
-            });
+            if (!tbody) return;
+            tbody.innerHTML = (staffs || []).filter(e => e && String(e.name || '').trim()).map(e => staffRowHtml(e, false)).join('');
         }
-
         function addNewEmployeeRow() {
+            if (!requireManager('新增員工')) return;
             const tbody = document.getElementById('staff-table-body');
-            if(!tbody) return;
-            tbody.innerHTML += `
-                <tr class="border-b border-gray-100 hover:bg-gray-50">
-                    <td class="p-3"><input type="text" class="staff-id-field w-16 p-1 border rounded text-center font-bold text-gray-700" value="124"></td>
-                    <td class="p-3"><input type="text" class="staff-name-field w-24 p-1 border rounded font-bold" placeholder="名字"></td>
-                    <td class="p-3">
-                        <select class="staff-role-field p-1 border rounded text-xs">
-                            <option value="Full-time" selected>Full-time</option>
-                            <option value="Part-time">Part-time</option>
-                            <option value="學徒">學徒</option>
-                        </select>
-                    </td>
-                    <td class="p-3"><input type="text" class="staff-shops-field w-36 p-1 border rounded text-xs" value="G2, G38A, F79A"></td>
-                    <td class="p-3"><input type="text" class="staff-times-field w-40 p-1 border rounded text-xs" value="12:00, 11:00, 13:00"></td><td class="p-3"><input type="text" class="staff-skills-field w-32 p-1 border rounded text-xs" value="" placeholder="留空=全部"></td>
-                    <td class="p-3"><button class="text-red-500 hover:text-red-700 text-xs font-bold" onclick="this.closest('tr').remove()">❌ 刪除</button></td>
-                </tr>
-            `;
-        }
-
-        function saveStaffRegistryToCloud() {
-            const C=window.CPShared; let list=[]; const seenName={},seenId={},errors=[];
-            document.querySelectorAll('#staff-table-body tr').forEach(r=>{
-              const get=c=>r.querySelector(c)?r.querySelector(c).value.trim():'';
-              const e={id:get('.staff-id-field'),name:C.normalizeName(get('.staff-name-field')),role:get('.staff-role-field'),
-                p_shops:C.migratePShops(get('.staff-shops-field')),times:C.normalizeTimesString(get('.staff-times-field')),skills:get('.staff-skills-field')};
-              if(!e.name)return;
-              if(seenName[e.name])errors.push('重複姓名：'+e.name); seenName[e.name]=1;
-              if(e.id&&seenId[e.id])errors.push('重複工號：'+e.id); if(e.id)seenId[e.id]=1;
-              if(!e.p_shops)errors.push(e.name+' 未有有效分店（F79A/G2/G38A）');
-              if(!e.times)errors.push(e.name+' 未有有效上班時間');
-              list.push(e);
+            if (!tbody) return;
+            let maxId = 100;
+            tbody.querySelectorAll('.staff-id-field').forEach(el => {
+                const n = parseInt(el.value, 10);
+                if (isFinite(n) && n > maxId) maxId = n;
             });
-            if(errors.length){alert('未儲存，請先修正：\n'+errors.join('\n'));return;}
-            database.ref('v12test_employees').once('value').then(snap=>{
-              const old=snap.exists()?(Array.isArray(snap.val())?snap.val():Object.values(snap.val()||{})):[];
-              list=list.map(e=>{const o=old.find(x=>x&&C.normalizeName(x.name)===e.name)||old.find(x=>x&&String(x.id)===e.id)||{};
-                return Object.assign({},o,e,{password:o.password||''});});
-              return database.ref('v12test_employees').set(list);
-            }).then(()=>{showToast('員工名單已同步；排班、預約、後台會用同一份資料。');loadEverything();})
-            .catch(err=>alert('儲存失敗：'+err.message));
+            // insertAdjacentHTML 唔會洗走其他行打緊嘅內容
+            tbody.insertAdjacentHTML('beforeend', staffRowHtml(
+                { id: String(maxId + 1), name: '', role: 'Full-time', p_shops: 'G2, G38A, F79A', times: '12:00, 11:00, 13:00', skills: '' }, true));
+            dirty.staff = true;
         }
-
-        function runBusinessIntelligenceAnalytics(bookings) {
-            let total = 0;
-            let categories = { "美甲": 0, "美睫": 0, "紋繡": 0, "其他": 0 };
-            let stylists = {};
-
-            const safeBookings = bookings || {};
-
-            Object.keys(safeBookings).forEach(staffName => {
-                const staffData = safeBookings[staffName];
-                if(!staffData || typeof staffData !== 'object') return;
-                
-                Object.keys(staffData).forEach(dayKey => {
-                    let dayRaw = staffData[dayKey];
-                    if (!dayRaw) return;
-                    let list = Array.isArray(dayRaw) ? dayRaw : Object.values(dayRaw);
-                    list.filter(Boolean).forEach(b => {
-                        if(!window.CPShared.isActiveBooking(b)) return;
-                        total++;
-                        let sType = b.serviceType || "其他";
-                        if(sType.includes("美甲")) categories["美甲"]++;
-                        else if(sType.includes("美睫")) categories["美睫"]++;
-                        else if(sType.includes("紋繡")) categories["紋繡"]++;
-                        else categories["其他"]++;
-
-                        stylists[staffName] = (stylists[staffName] || 0) + 1;
-                    });
+        async function saveStaffRegistryToCloud() {
+            if (!requireManager('儲存員工名單')) return;
+            const list = [], seenName = {}, seenId = {}, errors = [], warnings = [], conversions = [];
+            document.querySelectorAll('#staff-table-body tr').forEach(r => {
+                const get = c => r.querySelector(c) ? r.querySelector(c).value.trim() : '';
+                const rawShops = get('.staff-shops-field'), rawTimes = get('.staff-times-field'), rawSkills = get('.staff-skills-field');
+                const skills = normalizeSkillsInput(rawSkills);
+                const e = {
+                    id: get('.staff-id-field'), name: C.normalizeName(get('.staff-name-field')), role: get('.staff-role-field'),
+                    p_shops: C.migratePShops(rawShops), times: C.normalizeTimesString(rawTimes), skills: skills.value,
+                    _origName: r.getAttribute('data-orig-name') || '', _origId: r.getAttribute('data-orig-id') || ''
+                };
+                if (!e.name && !e.id && !rawShops && !rawTimes && !rawSkills) return; // 全空新行略過
+                if (!e.name) { errors.push('有一行未填姓名（工號 ' + (e.id || '未填') + '）'); return; }
+                if (!e.id) errors.push(e.name + ' 未填工號（系統唔會估編號，請填返）');
+                if (seenName[e.name]) errors.push('重複姓名：' + e.name); seenName[e.name] = 1;
+                if (e.id && seenId[e.id]) errors.push('重複工號：' + e.id); if (e.id) seenId[e.id] = 1;
+                if (!e.p_shops) errors.push(e.name + ' 未有有效分店（F79A/G2/G38A）');
+                if (!e.times) errors.push(e.name + ' 未有有效上班時間');
+                const badShops = rawShops.split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean)
+                    .filter(tok => !(C.migrateShopName && C.migrateShopName(tok)));
+                if (badShops.length && e.p_shops) warnings.push(e.name + ' 嘅分店「' + badShops.join('、') + '」唔認得，儲存時會被丟棄');
+                const badTimes = rawTimes.split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean)
+                    .filter(tok => !C.extractTime(tok));
+                if (badTimes.length && e.times) warnings.push(e.name + ' 嘅時間「' + badTimes.join('、') + '」唔認得，儲存時會被丟棄');
+                if (skills.unknown.length) errors.push(e.name + ' 嘅 Skills「' + skills.unknown.join('、') + '」唔認得，請用 nail（美甲）/ lash（美睫）/ brows（紋繡），或留空=全部');
+                if (skills.converted.length) conversions.push(e.name + '：' + skills.converted.join('、'));
+                list.push(e);
+            });
+            if (errors.length) { alert('未儲存，請先修正：\n' + errors.join('\n')); return; }
+            if (warnings.length && !confirm('以下內容儲存時會被丟棄，確定繼續？\n' + warnings.join('\n'))) return;
+            try {
+                const snap = await withTimeout(dbRef('employees').once('value'), 10000, '讀取員工名單');
+                const old = snap.exists() ? (Array.isArray(snap.val()) ? snap.val() : Object.values(snap.val() || {})) : [];
+                const toSave = list.map(e => {
+                    // 以行身份（原名+原工號）對應舊記錄：同時改名+改工號都保留到密碼
+                    const o = old.find(x => x && e._origName && C.normalizeName(x.name) === e._origName && String(x.id == null ? '' : x.id) === e._origId)
+                        || old.find(x => x && e._origName && C.normalizeName(x.name) === e._origName)
+                        || old.find(x => x && e._origId && String(x.id == null ? '' : x.id) === e._origId)
+                        || {};
+                    const clean = Object.assign({}, e);
+                    delete clean._origName; delete clean._origId;
+                    return Object.assign({}, o, clean, { password: o.password || '' });
                 });
-            });
+                await withTimeout(dbRef('employees').set(toSave), 10000, '儲存員工名單');
+                dirty.staff = false;
+                showToast('員工名單已同步；排班、預約、後台會用同一份資料。' + (conversions.length ? ' Skills 已自動轉換：' + conversions.join('；') : ''));
+                loadEverything();
+            } catch (err) { alert('儲存員工名單失敗：' + errText(err)); }
+        }
 
+        function runBusinessIntelligenceAnalytics(bookings, monthKey) {
+            const categories = { "美甲": 0, "美睫": 0, "紋繡": 0, "其他": 0 };
+            const stylists = {};
+            const svcCategory = {};
+            (C.DEFAULT_SERVICES || []).forEach(x => { svcCategory[x.id] = x.category; });
+            const list = C.flattenBookings(bookings || {}, monthKey || queryMonthKey).filter(b => C.isActiveBooking(b));
+            list.forEach(b => {
+                const raw = String(b.serviceType || '').toLowerCase();
+                let cat = null;
+                if (raw === 'nail' || raw.includes('美甲')) cat = '美甲';
+                else if (raw === 'lash' || raw.includes('美睫')) cat = '美睫';
+                else if (raw === 'brows' || raw.includes('紋繡')) cat = '紋繡';
+                if (!cat && Array.isArray(b.serviceIds)) {
+                    for (const id of b.serviceIds) {
+                        const c = svcCategory[id];
+                        if (c === 'nail') { cat = '美甲'; break; }
+                        if (c === 'lash') { cat = '美睫'; break; }
+                        if (c === 'brows') { cat = '紋繡'; break; }
+                    }
+                }
+                categories[cat || '其他']++;
+                stylists[b.staffName] = (stylists[b.staffName] || 0) + 1;
+            });
+            const total = list.length;
             const statTotalBox = document.getElementById('stat-total-bookings');
-            if(statTotalBox) statTotalBox.innerText = total;
-
+            if (statTotalBox) statTotalBox.textContent = total;
+            const monthLabel = document.getElementById('stat-month-label');
+            if (monthLabel) monthLabel.textContent = monthKey || queryMonthKey || '查詢月';
+            const statLabel = document.getElementById('stat-total-label');
+            if (statLabel) statLabel.textContent = (monthKey || queryMonthKey) + ' 有效預約數量（未有價格資料，唔計收入）';
             const catZone = document.getElementById('stat-service-breakdown');
-            if(catZone) {
-                catZone.innerHTML = '';
-                Object.keys(categories).forEach(cName => {
-                    let count = categories[cName];
-                    let percent = total > 0 ? Math.round((count / total) * 100) : 0;
-                    catZone.innerHTML += `
-                        <div>
-                            <div class="flex justify-between text-xs font-bold text-gray-700">
-                                <span>${cName}</span><span>${count} 預約 (${percent}%)</span>
-                            </div>
-                            <div class="w-full bg-gray-100 rounded-full h-2 mt-1">
-                                <div class="bg-pink-600 h-2 rounded-full" style="width: ${percent}%"></div>
-                            </div>
-                        </div>
-                    `;
-                });
+            if (catZone) {
+                catZone.innerHTML = Object.keys(categories).map(cName => {
+                    const count = categories[cName];
+                    const percent = total > 0 ? Math.round((count / total) * 100) : 0;
+                    return '<div><div class="flex justify-between text-xs font-bold text-gray-700"><span>' + esc(cName) +
+                        '</span><span>' + count + ' 預約 (' + percent + '%)</span></div>' +
+                        '<div class="w-full bg-gray-100 rounded-full h-2 mt-1"><div class="bg-pink-600 h-2 rounded-full" style="width:' + percent + '%"></div></div></div>';
+                }).join('');
             }
-
             const stylZone = document.getElementById('stat-staff-breakdown');
-            if(stylZone) {
-                stylZone.innerHTML = '';
-                let sortedStyl = Object.keys(stylists).map(k => ({ name: k, count: stylists[k] })).sort((a,b) => b.count - a.count);
-                sortedStyl.forEach((s, idx) => {
-                    stylZone.innerHTML += `
-                        <div class="flex justify-between items-center text-xs p-2 border-b border-gray-50">
-                            <span class="font-bold text-gray-800">${idx+1}. #${staffIds[s.name] || '100'} ${s.name}</span>
-                            <span class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full font-extrabold">${s.count} 次</span>
-                        </div>
-                    `;
-                });
+            if (stylZone) {
+                const sorted = Object.keys(stylists).map(k => ({ name: k, count: stylists[k] })).sort((a, b) => b.count - a.count);
+                stylZone.innerHTML = sorted.map((s, idx) =>
+                    '<div class="flex justify-between items-center text-xs p-2 border-b border-gray-50">' +
+                    '<span class="font-bold text-gray-800">' + (idx + 1) + '. ' + esc(staffCode(s.name)) + ' ' + esc(s.name) + '</span>' +
+                    '<span class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full font-extrabold">' + s.count + ' 次</span></div>'
+                ).join('') || '<p class="text-xs text-gray-400 font-bold text-center py-4">呢個月暫時無有效預約</p>';
             }
         }
 
         // ==================== 📇 顧客 CRM 檔案庫 (強力容錯、安全轉換) ====================
         function startCRMListener() {
-            if (typeof firebase === 'undefined' || !firebase.apps.length) return;
-            database.ref('v12test_profiles').on('value', (snapshot) => {
+            if (crmListenerStarted || !database || !hasManagerSession()) return;
+            crmListenerStarted = true;
+            dbRef('profiles').on('value', snapshot => {
                 rawProfiles = snapshot.val() || {};
-                renderCRMRegistry(bookingsData);
+                renderCRMRegistry();
+            }, err => {
+                crmListenerStarted = false;
+                showToast('CRM 檔案載入失敗：' + errText(err), 'error');
             });
         }
-
-        function renderCRMRegistry(bookings) {
+        function renderCRMRegistry() {
             const tbody = document.getElementById('crm-table-body');
-            if(!tbody) return;
-            
+            if (!tbody || !C) return;
             try {
-                tbody.innerHTML = '';
-                let crmMap = {};
-
-                // 1. 優先導入 Firebase 雲端 profiles 的基礎特徵 (防護空指針)
-                const safeProfiles = rawProfiles || {};
-                Object.keys(safeProfiles).forEach(phone => {
-                    const p = safeProfiles[phone];
-                    if(!p) return;
-                    crmMap[phone] = {
-                        name: p.customerName || "未命名諮詢客",
-                        phone: String(phone),
-                        status: p.status || "Inquiring",
-                        lastTeacher: p.lastTeacher || "無",
-                        preferredStyle: p.preferredStyle || "無特別指定款式",
-                        traits: p.traits || "尚無對話提取特徵",
-                        count: p.visitCount || 0,
-                        timestamp: p.timestamp || 0
-                    };
+                const crmMap = {};
+                Object.keys(rawProfiles || {}).forEach(rawPhone => {
+                    const p = rawProfiles[rawPhone];
+                    if (!p || typeof p !== 'object') return;
+                    const phone = normalizePhone(rawPhone) || String(rawPhone);
+                    if (!crmMap[phone]) {
+                        crmMap[phone] = {
+                            name: p.customerName || '未命名諮詢客', phone,
+                            status: p.status || 'Inquiring', lastTeacher: p.lastTeacher || '無',
+                            preferredStyle: p.preferredStyle || '無特別指定款式',
+                            traits: p.traits || '尚無對話提取特徵',
+                            count: 0, timestamp: p.timestamp || 0
+                        };
+                    }
                 });
-
-                // 2. 深度與看板預約 bookings 二合一併入 (防護 number 型 phone 等類型錯誤)
-                const safeBookings = bookings || {};
-                Object.keys(safeBookings).forEach(staffName => {
-                    const staffData = safeBookings[staffName];
-                    if(!staffData || typeof staffData !== 'object') return;
-                    
-                    Object.keys(staffData).forEach(dayKey => {
-                        let dayRaw = staffData[dayKey];
-                        if (!dayRaw) return;
-                        let list = Array.isArray(dayRaw) ? dayRaw : Object.values(dayRaw);
-                        
-                        list.filter(Boolean).forEach(b => {
-                            if (b && typeof b === 'object' && b.customer && b.phone && window.CPShared.isActiveBooking(b)) {
-                                let phone = String(b.phone).trim(); // 強制轉為字串，安全過濾 trim
-                                if (!crmMap[phone]) {
-                                    crmMap[phone] = {
-                                        name: b.customer,
-                                        phone: phone,
-                                        status: "Active Booker",
-                                        lastTeacher: staffName,
-                                        preferredStyle: "無",
-                                        traits: "網頁預約系統自動登記入檔",
-                                        count: 0,
-                                        timestamp: b.timestamp || new Date().getTime()
-                                    };
-                                }
-                                crmMap[phone].count++;
-                                crmMap[phone].status = "Active Booker";
-                                crmMap[phone].lastTeacher = staffName;
+                // 併入查詢月 + 下月預約（取消咗唔計）
+                [queryMonthKey, nextMonthKeyGlobal].forEach(mk => {
+                    if (!mk) return;
+                    C.flattenBookings(bookingsByMonth[mk] || {}, mk)
+                        .filter(b => C.isActiveBooking(b) && b.customer && b.phone)
+                        .forEach(b => {
+                            const phone = normalizePhone(b.phone);
+                            if (!phone) return;
+                            if (!crmMap[phone]) {
+                                crmMap[phone] = {
+                                    name: b.customer, phone, status: 'Active Booker', lastTeacher: b.staffName,
+                                    preferredStyle: '無', traits: '網頁預約系統自動登記入檔', count: 0,
+                                    timestamp: b.createdAt || b.timestamp || 0
+                                };
                             }
+                            crmMap[phone].count++;
+                            crmMap[phone].status = 'Active Booker';
+                            crmMap[phone].lastTeacher = b.staffName;
+                            if (!crmMap[phone].name || crmMap[phone].name === '未命名諮詢客') crmMap[phone].name = b.customer;
                         });
-                    });
                 });
-
-                let records = Object.values(crmMap);
-                if(records.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-gray-400 font-bold">🙌 目前尚無顧客資料紀錄。</td></tr>`;
+                lastCrmMap = crmMap;
+                const records = Object.values(crmMap).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                if (!records.length) {
+                    tbody.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-gray-400 font-bold">🙌 目前尚無顧客資料紀錄。</td></tr>';
                     return;
                 }
-
-                // 按照最後通訊時間降序
-                records.sort((a,b) => (b.timestamp || 0) - (a.timestamp || 0));
-
-                let html = "";
-                records.forEach(c => {
-                    let statusBadge = (c.status === "Active Booker")
-                        ? `<span class="badge-status status-booker">🟢 Booker (已約)</span>`
-                        : `<span class="badge-status status-inquiring">🔵 Inquiring (諮詢)</span>`;
-
-                    let timeStr = c.timestamp ? new Date(c.timestamp).toLocaleString() : '無紀錄';
-
-                    html += `
-                        <tr class="border-b border-gray-100 hover:bg-pink-50/50">
-                            <td class="p-3 font-bold text-gray-800">${c.name}</td>
-                            <td class="p-3 text-pink-800 font-extrabold">${c.phone}</td>
-                            <td class="p-3">${statusBadge}</td>
-                            <td class="p-3"><span class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded text-xs font-bold">${c.lastTeacher}</span></td>
-                            <td class="p-3 text-xs text-gray-500 max-w-[150px] truncate" title="${c.preferredStyle}">${c.preferredStyle}</td>
-                            <td class="p-3 text-xs text-blue-600 max-w-[180px] truncate" title="${c.traits}">${c.traits}</td>
-                            <td class="p-3 text-center font-bold text-gray-700">${c.count} 次</td>
-                            <td class="p-3 text-[11px] text-gray-400">${timeStr}</td>
-                            <td class="p-3">
-                                <div class="flex gap-1.5 justify-center">
-                                    <button class="bg-pink-600 hover:bg-pink-700 text-white text-xs px-2 py-1 rounded" onclick="navigator.clipboard.writeText('${c.phone}'); showToast('📱 已複製號碼：${c.phone}');">複製</button>
-                                    <button class="bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded" onclick="openCRMModal('${c.phone}')">編輯</button>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                });
-                tbody.innerHTML = html;
+                tbody.innerHTML = records.map(c => {
+                    const badge = c.status === 'Active Booker'
+                        ? '<span class="badge-status status-booker">🟢 Booker (已約)</span>'
+                        : '<span class="badge-status status-inquiring">🔵 Inquiring (諮詢)</span>';
+                    const timeStr = c.timestamp ? new Date(c.timestamp).toLocaleString() : '無紀錄';
+                    return '<tr class="border-b border-gray-100 hover:bg-pink-50/50" data-status="' + esc(c.status) + '">' +
+                        '<td class="p-3 font-bold text-gray-800">' + esc(c.name) + '</td>' +
+                        '<td class="p-3 text-pink-800 font-extrabold">' + esc(c.phone) + '</td>' +
+                        '<td class="p-3">' + badge + '</td>' +
+                        '<td class="p-3"><span class="bg-pink-100 text-pink-700 px-2 py-0.5 rounded text-xs font-bold">' + esc(c.lastTeacher) + '</span></td>' +
+                        '<td class="p-3 text-xs text-gray-500 max-w-[150px] truncate" title="' + esc(c.preferredStyle) + '">' + esc(c.preferredStyle) + '</td>' +
+                        '<td class="p-3 text-xs text-blue-600 max-w-[180px] truncate" title="' + esc(c.traits) + '">' + esc(c.traits) + '</td>' +
+                        '<td class="p-3 text-center font-bold text-gray-700">' + c.count + ' 次</td>' +
+                        '<td class="p-3 text-[11px] text-gray-400">' + esc(timeStr) + '</td>' +
+                        '<td class="p-3"><div class="flex gap-1.5 justify-center">' +
+                        '<button class="bg-pink-600 hover:bg-pink-700 text-white text-xs px-3 py-2 rounded" data-action="crm-copy" data-phone="' + esc(c.phone) + '">複製</button>' +
+                        '<button class="bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs px-3 py-2 rounded" data-action="crm-edit" data-phone="' + esc(c.phone) + '">編輯</button>' +
+                        '</div></td></tr>';
+                }).join('');
+                filterCRMTable(); // 重畫後重新套用搜尋/篩選
             } catch (err) {
-                console.error("Error inside renderCRMRegistry: ", err);
-                tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-rose-500 font-bold">❌ CRM 載入出錯：${err.message}</td></tr>`;
+                tbody.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-rose-500 font-bold">❌ CRM 載入出錯：' + esc(errText(err)) + '</td></tr>';
             }
         }
-
+        function copyCrmPhone(phone) {
+            const p = String(phone || '');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(p).then(() => showToast('📱 已複製號碼：' + p))
+                    .catch(() => prompt('複製唔到，請手動複製號碼：', p));
+            } else prompt('請手動複製號碼：', p);
+        }
         function filterCRMTable() {
-            const query = document.getElementById('crm-search-input').value.trim().toLowerCase();
-            const filterStatus = document.getElementById('crm-filter-status').value;
+            const searchEl = document.getElementById('crm-search-input');
+            const statusEl = document.getElementById('crm-filter-status');
             const tbody = document.getElementById('crm-table-body');
-            if(!tbody) return;
-
-            const rows = tbody.querySelectorAll('tr');
-            rows.forEach(row => {
-                const name = row.cells[0]?.innerText.toLowerCase() || '';
-                const phone = row.cells[1]?.innerText.toLowerCase() || '';
-                const statusHtml = row.cells[2]?.innerHTML || '';
-                
-                const matchesQuery = name.includes(query) || phone.includes(query);
-                let matchesStatus = true;
-                if (filterStatus === 'Active Booker') {
-                    matchesStatus = statusHtml.includes('Booker');
-                } else if (filterStatus === 'Inquiring') {
-                    matchesStatus = statusHtml.includes('Inquiring');
-                }
-
-                if (matchesQuery && matchesStatus) {
-                    row.classList.remove('hidden');
-                } else {
-                    row.classList.add('hidden');
-                }
+            if (!tbody || !searchEl || !statusEl) return;
+            const query = searchEl.value.trim().toLowerCase();
+            const filterStatus = statusEl.value;
+            tbody.querySelectorAll('tr[data-status]').forEach(row => {
+                const text = row.innerText.toLowerCase();
+                const matchesQuery = !query || text.includes(query);
+                const matchesStatus = filterStatus === 'all' || row.getAttribute('data-status') === filterStatus;
+                row.classList.toggle('hidden', !(matchesQuery && matchesStatus));
             });
         }
 
         function openCRMModal(phone = '') {
+            if (!requireManager('編輯顧客檔案')) return;
             const modal = document.getElementById('crm-edit-modal');
             if(!modal) return;
             const title = document.getElementById('crm-modal-title');
@@ -1003,11 +1083,12 @@
             if (phone) {
                 if(title) title.innerText = `👥 編輯顧客檔案 (${phone})`;
                 const p = rawProfiles[phone] || {};
-                document.getElementById('crm-form-name').value = p.customerName || '';
+                const merged = lastCrmMap[phone] || {};
+                document.getElementById('crm-form-name').value = p.customerName || merged.name || '';
                 document.getElementById('crm-form-phone').value = phone;
                 document.getElementById('crm-form-phone').disabled = true;
-                document.getElementById('crm-form-status').value = p.status || 'Inquiring';
-                document.getElementById('crm-form-teacher').value = p.lastTeacher || '';
+                document.getElementById('crm-form-status').value = p.status || merged.status || 'Inquiring';
+                document.getElementById('crm-form-teacher').value = p.lastTeacher || merged.lastTeacher || '';
                 document.getElementById('crm-form-pref').value = p.preferredStyle || '';
                 document.getElementById('crm-form-traits').value = p.traits || '';
             } else {
@@ -1024,47 +1105,74 @@
             modal.classList.add('hidden');
         }
 
-        function saveCRMRecord() {
-            const phone = document.getElementById('crm-form-phone').value.trim();
+        async function saveCRMRecord() {
+            if (!requireManager('儲存顧客檔案')) return;
+            const phone = normalizePhone(document.getElementById('crm-form-phone').value);
             const name = document.getElementById('crm-form-name').value.trim();
-            const status = document.getElementById('crm-form-status').value;
-            const teacher = document.getElementById('crm-form-teacher').value.trim();
-            const pref = document.getElementById('crm-form-pref').value.trim();
-            const traits = document.getElementById('crm-form-traits').value.trim();
-
-            if (!phone || !name) {
-                alert('❌ 請填寫姓名與手機號碼！');
-                return;
-            }
-
-            const ref = database.ref(`v12test_profiles/${phone}`);
-            ref.set({
-                customerName: name,
-                status: status,
-                lastTeacher: teacher,
-                preferredStyle: pref,
-                traits: traits,
-                visitCount: (rawProfiles[phone]?.visitCount) || 1,
-                timestamp: new Date().getTime()
-            }).then(() => {
-                showToast('🎉 顧客檔案成功發佈至雲端 CRM！');
+            if (!name) { alert('❌ 請填寫姓名！'); return; }
+            if (!validPhoneKey(phone)) { alert('❌ 電話號碼唔正確：請填 8 位香港號碼（+852 亦可）。'); return; }
+            try {
+                // update 而唔係 set：保留 profile 其他欄位（visitCount、匯入欄位等）
+                await withTimeout(dbRef('profiles/' + phone).update({
+                    customerName: name,
+                    status: document.getElementById('crm-form-status').value,
+                    lastTeacher: document.getElementById('crm-form-teacher').value.trim(),
+                    preferredStyle: document.getElementById('crm-form-pref').value.trim(),
+                    traits: document.getElementById('crm-form-traits').value.trim(),
+                    timestamp: Date.now()
+                }), 10000, '儲存顧客檔案');
+                showToast('🎉 顧客檔案已儲存到雲端 CRM！');
                 closeCRMModal();
-            });
+            } catch (err) { alert('儲存顧客檔案失敗：' + errText(err)); }
+        }
+
+        // ===== Gemini：key 經 header 傳送，唔入 URL、唔入 log；錯誤訊息唔顯示 key =====
+        function ensureGeminiKey() {
+            let k = '';
+            try { k = sessionStorage.getItem(geminiKeyName()) || ''; } catch (e) {}
+            if (!k) {
+                k = prompt('🧪 測試版已移除內置 AI 金鑰。請輸入你自己嘅 Gemini API key（只存喺今次瀏覽 session，登出會清除）：') || '';
+                k = k.trim();
+                if (k) { try { sessionStorage.setItem(geminiKeyName(), k); } catch (e) {} }
+            }
+            return k;
+        }
+        function safeAiError(e, key) {
+            let msg = errText(e);
+            if (key) msg = msg.split(key).join('[key 已隱藏]');
+            return msg;
+        }
+        async function callGemini(body) {
+            const key = ensureGeminiKey();
+            if (!key) throw new Error('未輸入 Gemini API key，已取消。');
+            let response;
+            try {
+                response = await withTimeout(fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+                    body: JSON.stringify(body)
+                }), 30000, 'Gemini 連線');
+            } catch (e) { throw new Error('Gemini 連線失敗：' + safeAiError(e, key)); }
+            let data = null;
+            try { data = await response.json(); } catch (e) {}
+            if (!response.ok) {
+                const detail = data && data.error && data.error.message ? data.error.message : ('HTTP ' + response.status);
+                throw new Error('Gemini 回覆錯誤：' + safeAiError(detail, key));
+            }
+            const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+            const text = Array.isArray(parts) ? parts.map(p => p.text || '').join('') : '';
+            if (!text) throw new Error('Gemini 無回覆內容，請再試。');
+            return text;
         }
 
         // ==================== 🚀 批次歷史對話 AI 深度提取核心 ====================
         async function runBatchAIExtractor() {
-            if(!sessionStorage.getItem('gemini_api_key')){ const k=prompt('🧪 測試版已移除內置 AI 金鑰。請輸入你自己嘅 Gemini API key（只存喺今次瀏覽 session）：'); if(!k) return; sessionStorage.setItem('gemini_api_key',k.trim()); }
-            const phone = document.getElementById('batch-crm-phone').value.trim();
+            if (!requireManager('AI 批次提取')) return;
+            const phone = normalizePhone(document.getElementById('batch-crm-phone').value);
             const chats = document.getElementById('batch-crm-chats').value.trim();
-
-            if(!phone || !chats) {
-                alert('❌ 請務必輸入手機號碼與黏貼歷史聊天記錄！');
-                return;
-            }
-
-            showToast('⏳ 正在調用 Gemini AI 深度閱讀歷史對話中...', 'success');
-
+            if (!validPhoneKey(phone)) { alert('❌ 請填正確手機號碼（8 位，+852 亦可）！'); return; }
+            if (!chats) { alert('❌ 請黏貼歷史聊天記錄！'); return; }
+            showToast('⏳ 正在調用 Gemini AI 深度閱讀歷史對話中...');
             const systemPrompt = `你是一個專業的水晶閣美睫美甲沙龍 CRM 大數據分析專家。
 你的任務是通讀經理提供的 WhatsApp 歷史對話片段，精準提煉出該客人的畫像。
 請【嚴格以標準 JSON】格式輸出，且不要包含任何 Markdown 格式(如 \`\`\`json)：
@@ -1074,313 +1182,470 @@
   "traits": "分析出的聊天特徵摘要(例如：常預約週末、愛做貓眼、詢問過睫毛促銷、很有禮貌)",
   "lastTeacher": "對話中為她服務或她指名的美甲師名字(如RUBY、阿璇，沒有填'無')"
 }`;
-
             try {
-                if(!sessionStorage.getItem('gemini_api_key')){ const k=prompt('🧪 測試版已移除內置 AI 金鑰。請輸入你自己嘅 Gemini API key（只存喺今次瀏覽 session）：'); if(k) sessionStorage.setItem('gemini_api_key',k.trim()); }
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + (sessionStorage.getItem('gemini_api_key')||'') + '`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ role: "user", parts: [{ text: `顧客手機號: ${phone}\n對話記錄:\n${chats}` }] }],
-                        systemInstruction: { parts: [{ text: systemPrompt }] }
-                    })
+                const resultText = await callGemini({
+                    contents: [{ role: 'user', parts: [{ text: '顧客手機號: ' + phone + '\n對話記錄:\n' + chats }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
                 });
-
-                const data = await response.json();
-                let resultText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-                
-                resultText = resultText.replace(/```json/gi, "").replace(/```/g, "").trim();
-                const parsed = JSON.parse(resultText);
-
-                const ref = database.ref(`v12test_profiles/${phone}`);
-                ref.set({
-                    customerName: parsed.customerName || "親愛的顧客",
-                    status: "Inquiring", 
-                    lastTeacher: parsed.lastTeacher || "無",
-                    preferredStyle: parsed.preferredStyle || "無紀錄",
-                    traits: parsed.traits || "歷史匯入特徵",
-                    visitCount: (rawProfiles[phone]?.visitCount) || 1,
-                    timestamp: new Date().getTime()
-                }).then(() => {
-                    showToast(`🎉 成功分析！已在 CRM 為 ${phone} 新建/覆蓋特徵！`);
-                    document.getElementById('batch-crm-chats').value = '';
-                });
-
+                const parsed = JSON.parse(resultText.replace(/```json/gi, '').replace(/```/g, '').trim());
+                const existing = rawProfiles[phone] || {};
+                const merged = lastCrmMap[phone] || {};
+                const update = { timestamp: Date.now() };
+                // 合併而唔係覆蓋：已有資料保留，新特徵附加；已有預約客唔降級
+                const mergeText = (oldVal, newVal) => {
+                    const o = String(oldVal || '').trim(), n = String(newVal || '').trim();
+                    if (!n) return o;
+                    if (!o || o === '無' || o === '無紀錄') return n;
+                    return o.includes(n) ? o : o + '；' + n;
+                };
+                if (parsed.customerName && parsed.customerName !== '親愛的顧客' && !existing.customerName) update.customerName = parsed.customerName;
+                else if (!existing.customerName && merged.name) update.customerName = merged.name;
+                const pref = mergeText(existing.preferredStyle, parsed.preferredStyle);
+                if (pref) update.preferredStyle = pref;
+                const traits = mergeText(existing.traits, parsed.traits);
+                if (traits) update.traits = traits;
+                if (parsed.lastTeacher && parsed.lastTeacher !== '無') update.lastTeacher = parsed.lastTeacher;
+                else if (!existing.lastTeacher && merged.lastTeacher) update.lastTeacher = merged.lastTeacher;
+                if (existing.status !== 'Active Booker' && merged.status !== 'Active Booker') update.status = existing.status || 'Inquiring';
+                await withTimeout(dbRef('profiles/' + phone).update(update), 10000, '儲存 CRM 特徵');
+                showToast('🎉 成功分析！已合併更新 CRM 檔案 ' + phone + '（無降級、無覆蓋原有紀錄）。');
+                document.getElementById('batch-crm-chats').value = '';
             } catch (err) {
-                console.error(err);
-                alert('❌ AI 批次分析提取失敗，請檢查輸入的內容是否過慢、過多或格式亂碼！');
+                alert('❌ AI 批次分析提取失敗：' + errText(err));
             }
         }
 
         // ==================== 🤖 AI 智控與自訂知識庫 ====================
-        function loadAISettings() {
-            if (typeof firebase === 'undefined' || !firebase.apps.length) return;
-            database.ref('v12test_ai_settings').once('value').then((snapshot) => {
+        async function loadAISettings() {
+            if (!database || !hasManagerSession() || dirty.ai) return;
+            try {
+                const snapshot = await withTimeout(dbRef('ai_settings').once('value'), 10000, '讀取 AI 設定');
+                if (dirty.ai) return; // 載入期間用戶打緊，唔覆蓋
                 const settings = snapshot.val() || {};
-                
                 document.getElementById('ai-style-select').value = settings.style || '極致溫柔暖心 (預設)';
                 document.getElementById('ai-greeting-input').value = settings.greeting || '';
                 document.getElementById('ai-address-input').value = settings.address || '';
                 document.getElementById('ai-rules-input').value = settings.rules || '';
                 document.getElementById('ai-other-textarea').value = settings.other || '';
-
                 const container = document.getElementById('custom-kb-container');
-                if(container) {
+                if (container) {
                     container.innerHTML = '';
-                    if (settings.customFields) {
-                        settings.customFields.forEach(f => {
-                            addCustomKBRow(f.title, f.content);
-                        });
-                    }
+                    let fields = settings.customFields;
+                    if (fields && !Array.isArray(fields) && typeof fields === 'object') fields = Object.values(fields);
+                    if (Array.isArray(fields)) fields.forEach(f => { if (f) addCustomKBRow(f.title || '', f.content || ''); });
                 }
-            });
+            } catch (err) { showToast('AI 設定載入失敗：' + errText(err), 'error'); }
         }
-
         function addCustomKBRow(title = '', content = '') {
             const container = document.getElementById('custom-kb-container');
-            if(!container) return;
+            if (!container) return;
             const row = document.createElement('div');
             row.className = 'kb-field-row';
-            row.innerHTML = `
-                <button class="btn-field-del bg-rose-500 hover:bg-rose-600 text-white font-bold px-2 py-1 rounded text-[10px]" style="position: absolute; right: 10px; top: 10px;" onclick="this.parentElement.remove()">刪除</button>
-                <div class="space-y-2 pr-12">
-                    <input type="text" placeholder="欄位標題 (例：平日特惠)" class="kb-field-title bg-white p-1.5 border rounded text-xs font-bold text-gray-700 w-1/2" value="${title}">
-                    <textarea placeholder="規則說明 (例：週一至週五11:00-15:00美睫享九折)" class="kb-field-content w-full bg-white p-1.5 border rounded text-xs outline-none" rows="2">${content}</textarea>
-                </div>
-            `;
+            row.innerHTML =
+                '<button class="bg-rose-500 hover:bg-rose-600 text-white font-bold px-3 py-2 rounded text-xs" style="position:absolute;right:10px;top:10px;" data-action="delete-kb">刪除</button>' +
+                '<div class="space-y-2 pr-16">' +
+                '<input type="text" placeholder="欄位標題 (例：平日特惠)" class="kb-field-title bg-white p-2 border rounded text-xs font-bold text-gray-700 w-1/2">' +
+                '<textarea placeholder="規則說明 (例：週一至週五11:00-15:00美睫享九折)" class="kb-field-content w-full bg-white p-2 border rounded text-xs outline-none" rows="2"></textarea>' +
+                '</div>';
+            // 用 value 屬性賦值，標題/內容有引號或 </textarea> 都唔會跳出
+            row.querySelector('.kb-field-title').value = title || '';
+            row.querySelector('.kb-field-content').value = content || '';
             container.appendChild(row);
         }
-
-        function saveAISettingsToCloud() {
-            const style = document.getElementById('ai-style-select').value;
-            const greeting = document.getElementById('ai-greeting-input').value.trim();
-            const address = document.getElementById('ai-address-input').value.trim();
-            const rules = document.getElementById('ai-rules-input').value.trim();
-            const other = document.getElementById('ai-other-textarea').value.trim();
-
+        async function saveAISettingsToCloud() {
+            if (!requireManager('儲存 AI 設定')) return;
             const customFields = [];
             document.querySelectorAll('.kb-field-row').forEach(row => {
                 const title = row.querySelector('.kb-field-title').value.trim();
                 const content = row.querySelector('.kb-field-content').value.trim();
-                if (title && content) {
-                    customFields.push({ title, content });
-                }
+                if (title && content) customFields.push({ title, content });
             });
-
-            const settingsData = {
-                style, greeting, address, rules, other, customFields,
-                lastUpdated: new Date().getTime()
-            };
-
-            database.ref('v12test_ai_settings').set(settingsData).then(() => {
-                showToast("AI 人設與自訂知識庫已實時同步！機器人已同步學會！");
-            });
+            try {
+                await withTimeout(dbRef('ai_settings').set({
+                    style: document.getElementById('ai-style-select').value,
+                    greeting: document.getElementById('ai-greeting-input').value.trim(),
+                    address: document.getElementById('ai-address-input').value.trim(),
+                    rules: document.getElementById('ai-rules-input').value.trim(),
+                    other: document.getElementById('ai-other-textarea').value.trim(),
+                    customFields, lastUpdated: Date.now()
+                }), 10000, '儲存 AI 設定');
+                dirty.ai = false;
+                showToast('AI 設定已儲存到測試版資料庫（未接 WhatsApp，唔會自動同步俾機器人）。');
+            } catch (err) { alert('儲存 AI 設定失敗：' + errText(err)); }
         }
 
         // ==================== 🧪 0成本沙盒測試聊天室 ====================
+        function availabilitySummary() {
+            const today = hkToday();
+            const active = integratedBookings.filter(b => C.isActiveBooking(b));
+            const lines = [];
+            for (let i = 0; i < 7; i++) {
+                const date = C.addDays(today, i);
+                const dayList = active.filter(b => b.date === date);
+                const perShop = C.ALL_SHOPS.map(shop =>
+                    shop + ' 已有 ' + dayList.filter(b => b.shop === shop).length + ' 筆（座位 ' +
+                    ((bookingSettings.seats && bookingSettings.seats[shop]) || '?') + '）').join('、');
+                const unknown = dayList.filter(b => !b.shop).length;
+                lines.push(date + '：' + perShop + (unknown ? '、無分店舊預約 ' + unknown + ' 筆' : ''));
+            }
+            return '以下係系統已載入嘅未來 7 日預約數量摘要（只係數量，唔係即時空檔）：\n' + lines.join('\n') +
+                '\n規則：唔好捏造任何具體空檔時間；客人問空檔時，講明要去預約頁揀分店/服務先確認到，或者留低心儀時間俾職員跟進。';
+        }
         async function sendSandboxMessage() {
+            if (!requireManager('使用 AI 沙盒')) return;
             const input = document.getElementById('sandbox-input');
             const query = input.value.trim();
             if (!query) return;
-
             const box = document.getElementById('sandbox-messages-box');
-            if(!box) return;
-            box.innerHTML += `
-                <div class="bg-pink-100 p-3 rounded-lg shadow-sm border border-pink-200 text-xs text-pink-900 leading-relaxed max-w-[85%] self-end ml-auto text-right">
-                    ${window.CPShared.escapeHtml(query)}
-                </div>
-            `;
+            if (!box) return;
+            const userDiv = document.createElement('div');
+            userDiv.className = 'bg-pink-100 p-3 rounded-lg shadow-sm border border-pink-200 text-xs text-pink-900 leading-relaxed max-w-[85%] self-end ml-auto text-right';
+            userDiv.textContent = query;
+            box.appendChild(userDiv);
             input.value = '';
+            const typing = document.createElement('div');
+            typing.className = 'bg-white p-3 rounded-lg shadow-sm border border-gray-100 text-xs text-gray-500 leading-relaxed max-w-[85%] animate-pulse';
+            typing.textContent = 'Crystal 分析語氣同已載入預約摘要中... ⏳';
+            box.appendChild(typing);
             box.scrollTop = box.scrollHeight;
-
-            const typingId = "typing-" + Date.now();
-            box.innerHTML += `
-                <div id="${typingId}" class="bg-white p-3 rounded-lg shadow-sm border border-gray-100 text-xs text-gray-500 leading-relaxed max-w-[85%] animate-pulse">
-                    Crystal 正在查核排班與分析語氣中... ⏳
-                </div>
-            `;
-            box.scrollTop = box.scrollHeight;
-
             try {
-                sandboxHistory.push({ role: "user", parts: [{ text: query }] });
-                
-                const style = document.getElementById('ai-style-select').value;
-                const greeting = document.getElementById('ai-greeting-input').value;
-                const address = document.getElementById('ai-address-input').value;
-                const rules = document.getElementById('ai-rules-input').value;
-                const other = document.getElementById('ai-other-textarea').value;
-                
-                let dynamicRulesText = "";
+                let dynamicRulesText = '';
                 document.querySelectorAll('.kb-field-row').forEach(row => {
                     const title = row.querySelector('.kb-field-title').value;
                     const content = row.querySelector('.kb-field-content').value;
-                    if (title && content) {
-                        dynamicRulesText += `\n* 規則 - ${title}: ${content}`;
-                    }
+                    if (title && content) dynamicRulesText += '\n* 規則 - ' + title + ': ' + content;
                 });
-
-                const systemPrompt = `你是一位溫柔專業的美甲店管家「Crystal」，服務於「Crystal Pavilion 水晶閣」。
-【AI 人設設定】：
-- 說話風格與語氣：${style}
-- 指定首句問候語：${greeting}
-【店規與導航知識庫】：
-- 各分店位置地址引導：${address}
-- 定金與遲到規則：${rules}
-${dynamicRulesText}
-- 其他備忘錄：${other}
-【對答指令核心規則】：
-當與顧客達成共識，輸出：||BOOKING:{"customerName":"稱呼","staffName":"姓名","month":"2026-06","date":"13","time":"14:30","duration":90,"serviceType":"項目","mainCategory":"類別"}||
-如果分析出顧客的特徵，請輸出：||PROFILE:{"customerName":"姓名","preferredStyle":"喜好","status":"Active Booker或Inquiring","traits":"對話特徵備註"}||
-如果顧客要求【更改/修改/取消】現有的預約，你必須輸出取消舊預約指令：||CANCEL_BOOKING:{"month":"2026-06","date":"13","staffName":"姓名","time":"舊時間"}||
-回覆保持香港精品沙龍的高雅精煉！`;
-
-                if(!sessionStorage.getItem('gemini_api_key')){ const k=prompt('🧪 測試版已移除內置 AI 金鑰。請輸入你自己嘅 Gemini API key（只存喺今次瀏覽 session）：'); if(k) sessionStorage.setItem('gemini_api_key',k.trim()); }
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + (sessionStorage.getItem('gemini_api_key')||'') + '`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: sandboxHistory,
-                        systemInstruction: { parts: [{ text: systemPrompt }] }
-                    })
+                const systemPrompt = '你是一位溫柔專業的美甲店管家「Crystal」，服務於「Crystal Pavilion 水晶閣」。\n' +
+                    '【AI 人設設定】：\n- 說話風格與語氣：' + document.getElementById('ai-style-select').value +
+                    '\n- 指定首句問候語：' + document.getElementById('ai-greeting-input').value +
+                    '\n【店規與導航知識庫】：\n- 各分店位置地址引導：' + document.getElementById('ai-address-input').value +
+                    '\n- 定金與遲到規則：' + document.getElementById('ai-rules-input').value +
+                    dynamicRulesText +
+                    '\n- 其他備忘錄：' + document.getElementById('ai-other-textarea').value +
+                    '\n【已載入預約摘要】：\n' + availabilitySummary() +
+                    '\n【對答指令核心規則】：\n' +
+                    '當與顧客達成共識，輸出：||BOOKING:{"customerName":"稱呼","staffName":"姓名","month":"2026-06","date":"13","time":"14:30","duration":90,"serviceType":"項目","mainCategory":"類別"}||\n' +
+                    '如果分析出顧客的特徵，請輸出：||PROFILE:{"customerName":"姓名","preferredStyle":"喜好","status":"Active Booker或Inquiring","traits":"對話特徵備註"}||\n' +
+                    '如果顧客要求【更改/修改/取消】現有的預約，你必須輸出取消舊預約指令：||CANCEL_BOOKING:{"month":"2026-06","date":"13","staffName":"姓名","time":"舊時間"}||\n' +
+                    '回覆保持香港精品沙龍的高雅精煉！';
+                // 失敗唔入 history，重試唔會重複
+                const contents = sandboxHistory.concat([{ role: 'user', parts: [{ text: query }] }]);
+                let reply = await callGemini({ contents, systemInstruction: { parts: [{ text: systemPrompt }] } });
+                typing.remove();
+                const notices = [];
+                if (reply.includes('||BOOKING:')) notices.push('🔮 【系統沙盒提示】AI 提出預約指令（沙盒只顯示，唔會寫入；正式自動預約要經空檔驗證）');
+                if (reply.includes('||PROFILE:')) notices.push('👥 【系統沙盒提示】AI 提出顧客畫像（沙盒只顯示，唔會寫入 CRM）');
+                if (reply.includes('||CANCEL_BOOKING:')) notices.push('🔴 【系統沙盒提示】AI 提出取消指令（沙盒只顯示，唔會取消真預約）');
+                notices.forEach(text => {
+                    const n = document.createElement('div');
+                    n.className = 'bg-blue-50 text-blue-800 text-[10px] p-2 rounded-lg border border-blue-100 text-center w-full';
+                    n.textContent = text;
+                    box.appendChild(n);
                 });
-
-                const data = await response.json();
-                const typingEl = document.getElementById(typingId);
-                if(typingEl) typingEl.remove();
-                
-                if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-                    let reply = data.candidates[0].content.parts[0].text;
-                    
-                    if (reply.includes('||BOOKING:')) {
-                        box.innerHTML += `<div class="bg-blue-50 text-blue-800 text-[10px] p-2 rounded-lg border border-blue-100 text-center w-full">🔮 【系統沙盒提示】AI 提出預約指令（沙盒只顯示，唔會寫入；正式自動預約要經空檔驗證）</div>`;
-                    }
-                    if (reply.includes('||PROFILE:')) {
-                        box.innerHTML += `<div class="bg-emerald-50 text-emerald-800 text-[10px] p-2 rounded-lg border border-emerald-100 text-center w-full">👥 【系統沙盒提示】AI 提出顧客畫像（沙盒只顯示，唔會寫入 CRM）</div>`;
-                    }
-                    if (reply.includes('||CANCEL_BOOKING:')) {
-                        box.innerHTML += `<div class="bg-rose-50 text-rose-800 text-[10px] p-2 rounded-lg border border-rose-100 text-center w-full">🔴 【系統沙盒提示】AI 提出取消指令（沙盒只顯示，唔會取消真預約）</div>`;
-                    }
-
-                    reply = reply.replace(/\|\|BOOKING:.*?\|\|/g, "").replace(/\|\|PROFILE:.*?\|\|/g, "").replace(/\|\|CANCEL_BOOKING:.*?\|\|/g, "").trim();
-
-                    box.innerHTML += `
-                        <div class="bg-white p-3 rounded-lg shadow-sm border border-gray-100 text-xs text-gray-700 leading-relaxed max-w-[85%] text-left">
-                            ${reply}
-                        </div>
-                    `;
-                    sandboxHistory.push({ role: "model", parts: [{ text: reply }] });
-                } else {
-                    box.innerHTML += `<div class="bg-red-50 text-red-800 text-xs p-2 rounded-lg text-center w-full">⚠️ 調試連線異常，請檢查。</div>`;
-                }
-                box.scrollTop = box.scrollHeight;
+                reply = reply.replace(/\|\|BOOKING:[\s\S]*?\|\|/g, '')
+                    .replace(/\|\|PROFILE:[\s\S]*?\|\|/g, '')
+                    .replace(/\|\|CANCEL_BOOKING:[\s\S]*?\|\|/g, '').trim();
+                const replyDiv = document.createElement('div');
+                replyDiv.className = 'bg-white p-3 rounded-lg shadow-sm border border-gray-100 text-xs text-gray-700 leading-relaxed max-w-[85%] text-left';
+                replyDiv.innerHTML = esc(reply).replace(/\n/g, '<br>');
+                box.appendChild(replyDiv);
+                sandboxHistory.push({ role: 'user', parts: [{ text: query }] });
+                sandboxHistory.push({ role: 'model', parts: [{ text: reply }] });
             } catch (err) {
-                const typingEl = document.getElementById(typingId);
-                if(typingEl) typingEl.remove();
-                box.innerHTML += `<div class="bg-red-50 text-red-800 text-xs p-2 rounded-lg text-center w-full">❌ 連線失敗，請重試！</div>`;
-                box.scrollTop = box.scrollHeight;
+                typing.remove();
+                const errDiv = document.createElement('div');
+                errDiv.className = 'bg-red-50 text-red-800 text-xs p-2 rounded-lg text-center w-full';
+                errDiv.textContent = '❌ ' + errText(err);
+                box.appendChild(errDiv);
+            }
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // ===== V12.3 整合工作台 =====
+        function renderIntegrated() {
+            if (!C) return;
+            const date = document.getElementById('query-date').value;
+            integratedBookings = allLoadedBookings();
+            const active = integratedBookings.filter(b => C.isActiveBooking(b));
+            const dayList = active.filter(b => b.date === date);
+            const glance = document.getElementById('integrated-glance');
+            if (!glance) return;
+            const holdMinutes = bookingSettings.holdMinutes != null ? bookingSettings.holdMinutes : 10;
+            glance.innerHTML = C.ALL_SHOPS.map(shop =>
+                '<div class="bg-pink-50 rounded-xl p-3 text-center"><div class="font-extrabold text-pink-900">' + esc(shop) + '</div>' +
+                '<div class="text-2xl font-extrabold">' + dayList.filter(b => b.shop === shop).length + '</div>' +
+                '<div class="text-xs text-gray-500">' + esc(date) + ' 預約</div></div>').join('') +
+                '<div class="bg-amber-50 rounded-xl p-3 text-center"><div class="font-extrabold text-amber-900">待確認預留</div>' +
+                '<div class="text-2xl font-extrabold">' + dayList.filter(b => b.statusNormalized === 'held').length + '</div>' +
+                '<div class="text-xs text-gray-500">' + esc(date) + '，' + esc(holdMinutes) + ' 分鐘內確認</div></div>';
+            const q = (document.getElementById('integrated-search').value || '').trim().toLowerCase();
+            const shopFilter = document.getElementById('integrated-shop-filter').value;
+            const searching = !!q;
+            // 搜尋跨已載入月份；無搜尋時只睇查詢日
+            let shown = (searching ? active : dayList).filter(b =>
+                (!shopFilter || b.shop === shopFilter) &&
+                (!q || (b.customer + ' ' + b.phone + ' ' + b.staffName + ' ' + b.date).toLowerCase().includes(q)));
+            shown = shown.slice().sort((a, b) => (a.date + a.start + a.staffName).localeCompare(b.date + b.start + b.staffName));
+            const groups = {};
+            C.ALL_SHOPS.forEach(shop => { groups[shop] = []; });
+            groups.unknown = [];
+            shown.forEach(b => { if (groups[b.shop]) groups[b.shop].push(b); else groups.unknown.push(b); });
+            const itemHtml = b =>
+                '<div class="border-b py-2 text-sm">' +
+                (searching || !b.shop ? '<span class="font-bold text-gray-500">' + esc(b.date) + '</span> ' : '') +
+                '<b>' + esc(b.start) + '–' + esc(b.end) + '</b> ' + esc(b.customer) + '<br>' +
+                '<span class="text-gray-600">' + esc(b.staffName) + '｜' + esc(b.item || b.serviceType || '') + '｜' + esc(b.phone) + '</span><br>' +
+                '<span class="text-xs font-bold ' + (b.statusNormalized === 'held' ? 'text-amber-600' : 'text-emerald-600') + '">' +
+                (b.statusNormalized === 'held' ? '⏳ 預留中' : '✅ 已確認') + '</span>' +
+                '<div class="flex gap-2 mt-2">' +
+                '<button class="bg-blue-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="reschedule" data-key="' + esc(bookingKey(b)) + '">改期</button>' +
+                '<button class="bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="cancel-integrated" data-key="' + esc(bookingKey(b)) + '">取消</button>' +
+                '</div></div>';
+            let board = C.ALL_SHOPS.map(shop => {
+                const list = groups[shop];
+                return '<div class="border rounded-2xl p-3"><h3 class="font-extrabold text-pink-900 mb-2">' + esc(shop) + '（' + list.length + '）</h3>' +
+                    (list.length ? list.map(itemHtml).join('')
+                        : '<p class="text-sm text-gray-400 font-bold py-4 text-center">' + (searching ? '搜尋唔到符合嘅預約' : '呢日暫時無預約') + '</p>') + '</div>';
+            }).join('');
+            if (groups.unknown.length) {
+                board += '<div class="border border-amber-300 bg-amber-50 rounded-2xl p-3 md:col-span-3">' +
+                    '<h3 class="font-extrabold text-amber-800 mb-1">⚠️ 無分店舊預約（' + groups.unknown.length + '）</h3>' +
+                    '<p class="text-xs text-amber-700 mb-2">呢啲舊預約無分店資料，已保守計入座位檢查。逐筆撳「改期」補返分店。</p>' +
+                    groups.unknown.map(itemHtml).join('') + '</div>';
+            }
+            document.getElementById('integrated-board').innerHTML = board;
+        }
+        function findIntegratedBooking(key) { return findBookingByKey(key); }
+        async function cancelIntegratedBooking(key) {
+            if (!requireManager('取消預約')) return;
+            const b = findIntegratedBooking(key);
+            if (!b) { alert('搵唔到呢筆預約（可能已更新），請重新整理後再試。'); return; }
+            if (!confirm('確定取消 ' + b.customer + ' ' + b.date + ' ' + b.start + ' 嘅預約？時段會即時釋放，紀錄會保留。')) return;
+            try {
+                await withTimeout(C.updateBookingStatus(database, b, 'cancelled', { holdExpiresAt: null }), 10000, '取消預約');
+                showToast('已取消，時段已釋放');
+                loadEverything();
+            } catch (err) { alert('取消預約失敗：' + errText(err)); }
+        }
+        async function fetchContextForDate(date) {
+            const p = C.parseDate(date);
+            if (!p) throw new Error('日期格式唔啱（要 YYYY-MM-DD）');
+            const read = async (label, path) => {
+                try {
+                    const snap = await withTimeout(dbRef(path).once('value'), 10000, label);
+                    return snap.exists() ? snap.val() : null;
+                } catch (e) { throw new Error(label + '讀取失敗：' + errText(e)); }
+            };
+            const [emp, hol, ovr, book, set] = await Promise.all([
+                read('員工', 'employees'), read('假期', 'holidays/' + p.monthKey),
+                read('手動微調', 'overrides/' + p.monthKey), read('預約', 'bookings/' + p.monthKey),
+                read('整合設定', 'booking_settings')
+            ]);
+            return {
+                employees: emp || [], holidays: hol || {}, overrides: ovr || {},
+                bookings: C.flattenBookings(book || {}, p.monthKey),
+                settings: C.mergeSettings(set || {}), now: new Date()
+            };
+        }
+        async function rescheduleBooking(key) {
+            if (!requireManager('改期')) return;
+            const b = findIntegratedBooking(key);
+            if (!b) { alert('搵唔到呢筆預約（可能已更新），請重新整理後再試。'); return; }
+            const date = prompt('新日期 YYYY-MM-DD', b.date); if (!date) return;
+            if (!C.parseDate(date.trim())) { alert('日期格式唔啱，要 YYYY-MM-DD（例：2026-12-30）。舊預約無改動。'); return; }
+            const shopRaw = prompt('分店 F79A / G2 / G38A', b.shop || 'G2'); if (!shopRaw) return;
+            const shop = shopRaw.trim().toUpperCase();
+            if (C.ALL_SHOPS.indexOf(shop) < 0) { alert('分店唔啱，只可以係 F79A / G2 / G38A。舊預約無改動。'); return; }
+            const staff = prompt('師傅姓名', b.staffName); if (!staff || !staff.trim()) return;
+            const timeRaw = prompt('開始時間 HH:MM', b.start); if (!timeRaw) return;
+            const time = C.extractTime(timeRaw.trim());
+            if (!time) { alert('時間格式唔啱，要 HH:MM（例：14:30）。舊預約無改動。'); return; }
+            try {
+                const ctx = await fetchContextForDate(date.trim());
+                const cand = {
+                    shop, staffName: staff.trim(), date: date.trim(), start: time, duration: b.duration,
+                    serviceIds: b.serviceIds || [], item: b.item, serviceType: b.serviceType,
+                    customer: b.customer, phone: b.phone, remarks: b.remarks,
+                    source: 'reschedule', status: 'confirmed', staffId: b.staffId
+                };
+                const sameMonth = C.parseDate(cand.date).monthKey === b.monthKey;
+                // 預檢同 atomic 寫入都排除自己（複合 key 過濾 + excludeId）
+                const checkCtx = Object.assign({}, ctx, {
+                    bookings: sameMonth ? ctx.bookings.filter(x => bookingKey(x) !== bookingKey(b)) : ctx.bookings
+                });
+                const excludeRef = { id: b.id, staffName: b.staffName, dayKey: b.dayKey, monthKey: b.monthKey };
+                const v = C.validateCandidate(checkCtx, cand, sameMonth ? excludeRef : null);
+                if (!v.ok) { alert('改唔到：\n' + v.reasons.join('\n') + '\n舊預約無改動。'); return; }
+                if (sameMonth && cand.staffName === b.staffName && cand.date === b.date) {
+                    // 同日同師傅：只 update 改動欄位，保留 createdAt 等原有欄位
+                    const record = C.bookingRecord(cand, ctx.settings);
+                    await withTimeout(dbRef('bookings/' + b.monthKey + '/' + b.staffName + '/' + b.dayKey + '/' + b.id).update({
+                        shop: record.shop, date: record.date, start: record.start, end: record.end,
+                        duration: record.duration, bufferMinutes: record.bufferMinutes,
+                        serviceIds: record.serviceIds, item: record.item, serviceType: record.serviceType,
+                        remarks: record.remarks, source: 'reschedule', updatedAt: Date.now()
+                    }), 10000, '改期');
+                } else {
+                    const res = await withTimeout(C.createBookingAtomic(database, checkCtx, cand, sameMonth ? excludeRef : undefined), 15000, '建立新預約');
+                    if (!res.ok) { alert('改唔到：\n' + (res.reasons || []).join('\n') + '\n舊預約無改動。'); return; }
+                    try {
+                        await withTimeout(C.updateBookingStatus(database, b, 'cancelled', { holdExpiresAt: null, rescheduledTo: res.id }), 10000, '取消舊預約');
+                    } catch (cancelErr) {
+                        // 取消舊筆失敗：嘗試 rollback 新筆，避免兩筆同時有效
+                        const newBooking = { monthKey: res.monthKey, staffName: cand.staffName, dayKey: res.dayKey, id: res.id };
+                        try {
+                            await withTimeout(C.updateBookingStatus(database, newBooking, 'cancelled', { holdExpiresAt: null, rollbackOf: b.id }), 10000, '回滾新預約');
+                            alert('⚠️ 改期失敗：新預約已建立但取消舊預約失敗（' + errText(cancelErr) + '），系統已自動取消新預約，舊預約仍然有效。請稍後再試改期。');
+                        } catch (rollbackErr) {
+                            alert('🚨 改期出現問題：新預約（' + cand.date + ' ' + cand.start + ' ' + cand.staffName + '）同舊預約（' + b.date + ' ' + b.start + ' ' + b.staffName + '）可能同時有效！\n取消舊筆失敗：' + errText(cancelErr) + '\n回滾新筆亦失敗：' + errText(rollbackErr) + '\n請即刻喺看板手動取消其中一筆，避免雙重佔位。');
+                        }
+                        loadEverything();
+                        return;
+                    }
+                }
+                showToast('已改期');
+                loadEverything();
+            } catch (err) { alert('改期失敗：' + errText(err) + '\n舊預約無改動（除非上面另有說明）。'); }
+        }
+        function populateManualForm(employees) {
+            if (!C) return;
+            const d = document.getElementById('manual-date');
+            if (d && !d.value) d.value = document.getElementById('query-date').value;
+            const svc = document.getElementById('manual-service');
+            if (svc) {
+                const prev = svc.value;
+                svc.innerHTML = C.servicesWithSettings(bookingSettings).map(s =>
+                    '<option value="' + esc(s.id) + '">' + esc(s.zh) + '（' + esc(s.duration) + '分鐘）</option>').join('');
+                if (prev) svc.value = prev;
+            }
+            const st = document.getElementById('manual-staff');
+            if (st) {
+                const prev = st.value;
+                st.innerHTML = C.migrateEmployees(employees).filter(e => e.role !== '學徒').map(e =>
+                    '<option value="' + esc(e.name) + '">' + esc(staffCode(e.name)) + ' ' + esc(e.name) + '</option>').join('');
+                if (prev) st.value = prev;
             }
         }
-    
-        // ===== V12.3 整合工作台 =====
-        function allIntegratedBookings(yearMonthKey,nextMonthKey){
-          const C=window.CPShared; const q=document.getElementById('query-date').value; const p=C.parseDate(q);
-          const cur=yearMonthKey||p.monthKey; let nm=p.month+1,ny=p.year;if(nm>12){nm=1;ny++;}
-          const nxt=nextMonthKey||(ny+'-'+String(nm).padStart(2,'0'));
-          return C.flattenBookings({[cur]:bookingsData||{},[nxt]:nextMonthBookingsData||{}});
+        async function createManualBooking() {
+            if (!requireManager('手動新增預約')) return;
+            const msg = document.getElementById('manual-msg');
+            const date = document.getElementById('manual-date').value;
+            const serviceId = document.getElementById('manual-service').value;
+            const svc = C.servicesWithSettings(bookingSettings).find(x => x.id === serviceId);
+            const phone = normalizePhone(document.getElementById('manual-phone').value);
+            const cand = {
+                date, shop: document.getElementById('manual-shop').value,
+                staffName: document.getElementById('manual-staff').value,
+                start: document.getElementById('manual-time').value,
+                duration: svc ? svc.duration : 0, serviceIds: [serviceId],
+                item: svc ? svc.zh : '', serviceType: svc ? svc.category : '',
+                customer: document.getElementById('manual-name').value.trim(), phone,
+                source: document.getElementById('manual-source').value, status: 'confirmed', allowPast: true
+            };
+            if (!C.parseDate(date)) { msg.textContent = '請揀正確日期。'; return; }
+            if (!C.extractTime(cand.start)) { msg.textContent = '請填開始時間。'; return; }
+            if (!cand.customer || !validPhoneKey(phone)) { msg.textContent = '請填顧客姓名同正確電話（8 位，+852 亦可）。'; return; }
+            msg.textContent = '檢查緊排班、座位同撞期…';
+            try {
+                const ctx = await fetchContextForDate(date);
+                // allowPast 只豁免過去/提前時間；超出最遠預約日數要另外確認，唔會靜默繞過
+                const maxDate = C.addDays(hkToday(), ctx.settings.advanceDays);
+                if (date > maxDate && !confirm('⚠️ 呢個日期超出最遠預約日數（' + ctx.settings.advanceDays + ' 日，最遠 ' + maxDate + '）。確定仍然建立？')) {
+                    msg.textContent = '已取消，未建立預約。'; return;
+                }
+                const p = C.parseDate(date);
+                const startMins = C.timeToMinutes(cand.start);
+                const candTime = new Date(p.year, p.month - 1, p.day, Math.floor(startMins / 60), startMins % 60).getTime();
+                if (candTime < Date.now() + ctx.settings.leadMinutes * 60000 &&
+                    !confirm('⚠️ 呢個時間係過去或少過提前 ' + ctx.settings.leadMinutes + ' 分鐘（Walk-in 補登先適用）。確定建立？')) {
+                    msg.textContent = '已取消，未建立預約。'; return;
+                }
+                const res = await withTimeout(C.createBookingAtomic(database, ctx, cand), 15000, '建立預約');
+                if (!res.ok) {
+                    msg.innerHTML = '❌ 建立唔到：<br>' + (res.reasons || []).map(esc).join('<br>');
+                    return;
+                }
+                msg.textContent = '✅ 已建立，排班頁同預約空檔會即時更新。';
+                dirty.manual = false;
+                showToast('手動預約已建立');
+                loadEverything();
+            } catch (err) { msg.textContent = '❌ 建立失敗：' + errText(err); }
         }
-        function renderIntegrated(yearMonthKey,nextMonthKey){
-          const C=window.CPShared; const date=document.getElementById('query-date').value;
-          integratedBookings=allIntegratedBookings(yearMonthKey,nextMonthKey);
-          const active=integratedBookings.filter(b=>C.isActiveBooking(b));
-          const today=active.filter(b=>b.date===date);
-          const glance=document.getElementById('integrated-glance'); if(!glance)return;
-          glance.innerHTML=C.ALL_SHOPS.map(shop=>`<div class="bg-pink-50 rounded-xl p-3 text-center"><div class="font-extrabold text-pink-900">${shop}</div><div class="text-2xl font-extrabold">${today.filter(b=>b.shop===shop).length}</div><div class="text-xs text-gray-500">今日預約</div></div>`).join('')
-            +`<div class="bg-amber-50 rounded-xl p-3 text-center"><div class="font-extrabold text-amber-900">待確認預留</div><div class="text-2xl font-extrabold">${active.filter(b=>b.statusNormalized==='held').length}</div><div class="text-xs text-gray-500">10 分鐘內確認</div></div>`;
-          const q=(document.getElementById('integrated-search').value||'').trim().toLowerCase();
-          const shopFilter=document.getElementById('integrated-shop-filter').value;
-          const shown=today.filter(b=>(!shopFilter||b.shop===shopFilter)&&(!q||(b.customer+' '+b.phone+' '+b.staffName).toLowerCase().includes(q)));
-          const grouped=C.summarizeBookingsByShop(shown,date);
-          document.getElementById('integrated-board').innerHTML=C.ALL_SHOPS.map(shop=>{
-            const list=grouped[shop]||[];
-            return `<div class="border rounded-2xl p-3"><h3 class="font-extrabold text-pink-900 mb-2">${shop}（${list.length}）</h3>`+
-            (list.length?list.map(b=>`<div class="border-b py-2 text-sm"><b>${C.escapeHtml(b.start)}–${C.escapeHtml(b.end)}</b> ${C.escapeHtml(b.customer)}<br><span class="text-gray-600">${C.escapeHtml(b.staffName)}｜${C.escapeHtml(b.item||b.serviceType)}｜${C.escapeHtml(b.phone)}</span><br><span class="text-xs font-bold ${b.statusNormalized==='held'?'text-amber-600':'text-emerald-600'}">${b.statusNormalized==='held'?'⏳ 預留中':'✅ 已確認'}</span>
-              <div class="flex gap-2 mt-2"><button class="bg-blue-600 text-white text-xs font-bold px-3 py-2 rounded-lg" onclick="rescheduleBooking('${b.id}')">改期</button><button class="bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg" onclick="cancelIntegratedBooking('${b.id}')">取消</button></div></div>`).join('')
-            :'<p class="text-sm text-gray-400 font-bold py-4 text-center">今日暫時無預約</p>')+'</div>';
-          }).join('')+((grouped.unknown&&grouped.unknown.length)?`<div class="md:col-span-3 bg-amber-50 rounded-xl p-3 text-sm font-bold text-amber-800">⚠️ 有 ${grouped.unknown.length} 個舊預約無分店資料，已保守計入座位檢查；請逐個改期補返分店。</div>`:'');
+        function renderBookingSettingsForm() {
+            if (!C) return;
+            const s = bookingSettings, form = document.getElementById('booking-settings-form');
+            if (!form) return;
+            const field = (id, label, val, type, min) =>
+                '<label class="text-xs font-bold">' + esc(label) +
+                '<input id="set-' + esc(id) + '" type="' + esc(type || 'number') + '"' +
+                (min != null ? ' min="' + esc(min) + '"' : '') +
+                ' value="' + esc(val) + '" class="w-full border rounded-lg p-2 mt-1"></label>';
+            form.innerHTML = C.ALL_SHOPS.map(sh => field('seats-' + sh, sh + ' 座位（0=暫停該店預約）', s.seats[sh], 'number', 0)).join('') +
+                field('open', '營業開始', s.openTime, 'time') + field('close', '營業結束', s.closeTime, 'time') +
+                field('buffer', '緩衝分鐘', s.bufferMinutes, 'number', 0) +
+                field('lead', '最少提前分鐘', s.leadMinutes, 'number', 0) +
+                field('advance', '最遠預約日數', s.advanceDays, 'number', 0) +
+                field('workhours', '收工＝返工＋小時', s.workHours, 'number', 1) +
+                field('hold', '預留分鐘', s.holdMinutes, 'number', 1) +
+                field('slot', '時段間隔分鐘', s.slotIntervalMinutes, 'number', 5) +
+                field('whatsapp', 'WhatsApp 號碼（測試留空）', s.whatsappNumber, 'tel');
+            document.getElementById('service-duration-form').innerHTML = C.servicesWithSettings(s).map(x =>
+                '<label class="text-xs font-bold">' + esc(x.zh) +
+                '<input id="dur-' + esc(x.id) + '" type="number" min="5" step="5" value="' + esc(x.duration) + '" class="w-full border rounded-lg p-2 mt-1"></label>').join('');
         }
-        function findIntegratedBooking(id){return integratedBookings.find(b=>String(b.id)===String(id));}
-        function cancelIntegratedBooking(id){const b=findIntegratedBooking(id);if(!b||!confirm('確定取消 '+b.customer+' '+b.date+' '+b.start+' 嘅預約？時段會即時釋放，紀錄會保留。'))return;
-          window.CPShared.updateBookingStatus(database,b,'cancelled',{holdExpiresAt:null}).then(()=>{showToast('已取消，時段已釋放');loadEverything();});}
-        async function fetchContextForDate(date){
-          const C=window.CPShared,p=C.parseDate(date);
-          const [emp,hol,ovr,book,set]=await Promise.all([database.ref(C.DB_PREFIX+'employees').once('value'),
-            database.ref(C.DB_PREFIX+'holidays/'+p.monthKey).once('value'),database.ref(C.DB_PREFIX+'overrides/'+p.monthKey).once('value'),
-            database.ref(C.DB_PREFIX+'bookings/'+p.monthKey).once('value'),database.ref(C.DB_PREFIX+'booking_settings').once('value')]);
-          return{employees:emp.exists()?emp.val():[],holidays:hol.exists()?hol.val():{},overrides:ovr.exists()?ovr.val():{},
-            bookings:C.flattenBookings(book.exists()?book.val():{},p.monthKey),settings:C.mergeSettings(set.exists()?set.val():{}),now:new Date()};
-        }
-        async function rescheduleBooking(id){
-          const C=window.CPShared,b=findIntegratedBooking(id);if(!b)return;
-          const date=prompt('新日期 YYYY-MM-DD',b.date);if(!date)return;
-          const shop=prompt('分店 F79A / G2 / G38A',b.shop||'G2');if(!shop)return;
-          const staff=prompt('師傅姓名',b.staffName);if(!staff)return;
-          const time=prompt('開始時間 HH:MM',b.start);if(!time)return;
-          const ctx=await fetchContextForDate(date);
-          const cand={shop:shop.trim().toUpperCase(),staffName:staff.trim(),date,start:time.trim(),duration:b.duration,serviceIds:b.serviceIds||[],
-            item:b.item,serviceType:b.serviceType,customer:b.customer,phone:b.phone,remarks:b.remarks,source:'reschedule',status:'confirmed',staffId:b.staffId};
-          const sameMonth=C.parseDate(date).monthKey===b.monthKey;
-          // 同月改期要排除自己；跨月先建立新預約成功先取消舊，失敗唔會無咗原本預約
-          const checkCtx=Object.assign({},ctx,{bookings:sameMonth?ctx.bookings.filter(x=>String(x.id)!==String(b.id)):ctx.bookings});
-          const v=C.validateCandidate(checkCtx,cand,sameMonth?b.id:null);
-          if(!v.ok){alert('改唔到：\n'+v.reasons.join('\n'));return;}
-          if(sameMonth&&cand.staffName===b.staffName&&date===b.date){
-            await database.ref(C.DB_PREFIX+'bookings/'+b.monthKey+'/'+b.staffName+'/'+b.dayKey+'/'+b.id).update(C.bookingRecord(cand,ctx.settings));
-          }else{
-            const res=await C.createBookingAtomic(database,checkCtx,cand);
-            if(!res.ok){alert('改唔到：\n'+(res.reasons||[]).join('\n'));return;}
-            await C.updateBookingStatus(database,b,'cancelled',{holdExpiresAt:null,rescheduledTo:res.id});
-          }
-          showToast('已改期');loadEverything();
-        }
-        function populateManualForm(employees){
-          const C=window.CPShared;const d=document.getElementById('manual-date');if(d&&!d.value)d.value=document.getElementById('query-date').value;
-          const svc=document.getElementById('manual-service');if(svc)svc.innerHTML=C.servicesWithSettings(bookingSettings).map(s=>`<option value="${s.id}">${C.escapeHtml(s.zh)}（${s.duration}分鐘）</option>`).join('');
-          const st=document.getElementById('manual-staff');if(st)st.innerHTML=C.migrateEmployees(employees).filter(e=>e.role!=='學徒').map(e=>`<option value="${C.escapeHtml(e.name)}">#${C.escapeHtml(e.id)} ${C.escapeHtml(e.name)}</option>`).join('');
-        }
-        async function createManualBooking(){
-          const C=window.CPShared,msg=document.getElementById('manual-msg');
-          const date=document.getElementById('manual-date').value,serviceId=document.getElementById('manual-service').value;
-          const svc=C.servicesWithSettings(bookingSettings).find(s=>s.id===serviceId);
-          const cand={date,shop:document.getElementById('manual-shop').value,staffName:document.getElementById('manual-staff').value,
-            start:document.getElementById('manual-time').value,duration:svc?svc.duration:0,serviceIds:[serviceId],item:svc?svc.zh:'',
-            serviceType:svc?svc.category:'',customer:document.getElementById('manual-name').value.trim(),phone:document.getElementById('manual-phone').value,
-            source:document.getElementById('manual-source').value,status:'confirmed',allowPast:true};
-          if(!cand.customer||cand.phone.replace(/[^\d]/g,'').length<8){msg.textContent='請填顧客姓名同最少 8 位電話。';return;}
-          msg.textContent='檢查緊排班、座位同撞期…';
-          const ctx=await fetchContextForDate(date);cand.allowPast=true;
-          const res=await C.createBookingAtomic(database,ctx,cand);
-          if(!res.ok){msg.innerHTML='❌ 建立唔到：<br>'+res.reasons.map(C.escapeHtml).join('<br>');return;}
-          msg.textContent='✅ 已建立，排班頁同預約空檔會即時更新。';showToast('手動預約已建立');loadEverything();
-        }
-        function renderBookingSettingsForm(){
-          const C=window.CPShared,s=bookingSettings,form=document.getElementById('booking-settings-form');if(!form)return;
-          const field=(id,label,val,type)=>`<label class="text-xs font-bold">${label}<input id="set-${id}" type="${type||'number'}" value="${C.escapeHtml(val)}" class="w-full border rounded-lg p-2 mt-1"></label>`;
-          form.innerHTML=C.ALL_SHOPS.map(sh=>field('seats-'+sh,sh+' 座位',s.seats[sh])).join('')
-            +field('open','營業開始',s.openTime,'time')+field('close','營業結束',s.closeTime,'time')
-            +field('buffer','緩衝分鐘',s.bufferMinutes)+field('lead','最少提前分鐘',s.leadMinutes)
-            +field('advance','最遠預約日數',s.advanceDays)+field('workhours','收工＝返工＋小時',s.workHours)
-            +field('hold','預留分鐘',s.holdMinutes)+field('whatsapp','WhatsApp 號碼（測試留空）',s.whatsappNumber,'tel');
-          document.getElementById('service-duration-form').innerHTML=C.servicesWithSettings(s).map(x=>
-            `<label class="text-xs font-bold">${C.escapeHtml(x.zh)}<input id="dur-${x.id}" type="number" min="5" step="5" value="${x.duration}" class="w-full border rounded-lg p-2 mt-1"></label>`).join('');
-        }
-        function saveBookingSettings(){
-          const C=window.CPShared,val=id=>document.getElementById(id).value;
-          const durations={};C.DEFAULT_SERVICES.forEach(x=>durations[x.id]=parseInt(val('dur-'+x.id),10)||x.duration);
-          bookingSettings=C.mergeSettings({seats:{F79A:val('set-seats-F79A'),G2:val('set-seats-G2'),G38A:val('set-seats-G38A')},
-            openTime:val('set-open'),closeTime:val('set-close'),bufferMinutes:val('set-buffer'),leadMinutes:val('set-lead'),
-            advanceDays:val('set-advance'),workHours:val('set-workhours'),holdMinutes:val('set-hold'),
-            whatsappNumber:val('set-whatsapp'),serviceDurations:durations});
-          database.ref(C.DB_PREFIX+'booking_settings').set(bookingSettings).then(()=>{showToast('整合設定已儲存，預約頁會即時跟');loadEverything();});
+        async function saveBookingSettings() {
+            if (!requireManager('儲存整合設定')) return;
+            const val = id => document.getElementById(id).value;
+            const errors = [];
+            const intField = (id, label, min, max) => {
+                const raw = val(id).trim();
+                const n = Number(raw);
+                if (raw === '' || !isFinite(n) || Math.floor(n) !== n) { errors.push(label + ' 要填整數'); return null; }
+                if (n < min) { errors.push(label + ' 唔可以細過 ' + min); return null; }
+                if (max != null && n > max) { errors.push(label + ' 唔可以大過 ' + max); return null; }
+                return n;
+            };
+            const seats = {};
+            C.ALL_SHOPS.forEach(sh => { seats[sh] = intField('set-seats-' + sh, sh + ' 座位', 0, 50); });
+            const openTime = C.extractTime(val('set-open')), closeTime = C.extractTime(val('set-close'));
+            if (!openTime) errors.push('營業開始時間唔正確');
+            if (!closeTime) errors.push('營業結束時間唔正確');
+            if (openTime && closeTime && C.timeToMinutes(openTime) >= C.timeToMinutes(closeTime)) errors.push('營業結束要遲過營業開始');
+            const rawSettings = {
+                seats, openTime, closeTime,
+                bufferMinutes: intField('set-buffer', '緩衝分鐘', 0, 240),
+                leadMinutes: intField('set-lead', '最少提前分鐘', 0, 10080),
+                advanceDays: intField('set-advance', '最遠預約日數', 0, 365),
+                workHours: intField('set-workhours', '收工小時', 1, 24),
+                holdMinutes: intField('set-hold', '預留分鐘', 1, 1440),
+                slotIntervalMinutes: intField('set-slot', '時段間隔分鐘', 5, 240),
+                whatsappNumber: val('set-whatsapp').replace(/[^\d]/g, ''),
+                serviceDurations: {}
+            };
+            C.DEFAULT_SERVICES.forEach(x => {
+                const n = intField('dur-' + x.id, x.zh + ' 時長', 5, 600);
+                rawSettings.serviceDurations[x.id] = n == null ? x.duration : n;
+            });
+            if (errors.length) { alert('未儲存，請先修正：\n' + errors.join('\n')); return; }
+            const merged = C.mergeSettings(rawSettings);
+            // 報告實際儲存值：邊啲輸入俾系統修正咗（例如座位 0 俾下限夾返做預設）
+            const corrections = [];
+            C.ALL_SHOPS.forEach(sh => {
+                if (merged.seats[sh] !== rawSettings.seats[sh]) corrections.push(sh + ' 座位：你填 ' + rawSettings.seats[sh] + '，實際儲存 ' + merged.seats[sh]);
+            });
+            [['bufferMinutes', '緩衝分鐘'], ['leadMinutes', '最少提前分鐘'], ['advanceDays', '最遠預約日數'],
+             ['workHours', '收工小時'], ['holdMinutes', '預留分鐘'], ['slotIntervalMinutes', '時段間隔分鐘']].forEach(([k, label]) => {
+                if (merged[k] !== rawSettings[k]) corrections.push(label + '：你填 ' + rawSettings[k] + '，實際儲存 ' + merged[k]);
+            });
+            try {
+                await withTimeout(dbRef('booking_settings').set(merged), 10000, '儲存整合設定');
+                bookingSettings = merged;
+                dirty.settings = false;
+                showToast('整合設定已儲存（座位 F79A ' + merged.seats.F79A + '／G2 ' + merged.seats.G2 + '／G38A ' + merged.seats.G38A + '），預約頁會即時跟。');
+                if (corrections.length) alert('⚠️ 以下設定俾系統修正咗，實際儲存值如下：\n' + corrections.join('\n') +
+                    '\n（座位填 0 本意係暫停該店預約；如果實際儲存唔係 0，代表共用邏輯未支援 0，請通知開發跟進。）');
+                loadEverything();
+            } catch (err) { alert('儲存整合設定失敗：' + errText(err)); }
         }
 </script>
 </body>

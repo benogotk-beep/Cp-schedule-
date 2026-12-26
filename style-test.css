@@ -91,3 +91,19 @@ body.is-manager .slot-box { cursor: grab; }
   .shop-header { font-size: 12px; }
   .manual-name-select { font-size: 12px; }
 }
+
+/* V12.4 L1：觸控目標加大（主要操作 40-44px）+ 放假表草稿狀態 */
+.btn { min-height: 40px; padding: 8px 14px; }
+.btn-del { min-height: 36px; padding: 6px 10px; }
+.btn-reset, .btn-invert, .btn-filter { min-height: 40px; padding: 8px 14px; }
+.tab-btn { min-height: 44px; }
+.holiday-btn { min-height: 40px; min-width: 52px; padding: 8px 12px; }
+input[type="text"], input[type="number"], input[type="password"] { padding: 8px; font-size: 13px; min-height: 36px; box-sizing: border-box; }
+select { padding: 8px; font-size: 13px; min-height: 40px; }
+.manual-name-select, .manual-time-input { min-height: 40px; }
+.login-btn { min-height: 48px; }
+.holiday-display-dot { width: 28px; height: 28px; line-height: 28px; font-size: 11px; }
+.holiday-dot-btn { border: 1px solid #d1d5db; cursor: pointer; padding: 0; min-height: 40px; min-width: 40px; border-radius: 50%; }
+.holiday-display-dot.draft-add { background: #f59e0b; color: white; }
+.holiday-display-dot.draft-remove { background: white; color: #dc2626; border: 2px dashed #dc2626; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
