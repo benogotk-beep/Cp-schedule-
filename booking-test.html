@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-HK"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>水晶閣預約 V12.3-三店測試版</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="shared-test.js"></script>
+<style>
+*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fdf2f8;color:#1f2937;margin:0;padding:12px 12px 110px}
+.wrap{max-width:640px;margin:auto}.banner{background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:800;text-align:center;padding:10px;border-radius:12px;margin-bottom:10px}
+nav{display:flex;gap:8px;margin-bottom:12px}nav a{flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px 4px;border-radius:12px}nav a.on{background:#db2777;color:#fff}
+.card{background:#fff;border:1px solid #fbcfe8;border-radius:18px;padding:16px;margin-bottom:12px}h1{text-align:center;color:#9d174d;font-size:22px;margin:4px 0}.sub{text-align:center;color:#6b7280;font-size:13px;margin-bottom:8px}
+h2{font-size:16px;margin:0 0 12px;color:#4c0519}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.choice{min-height:52px;border:2px solid #e5e7eb;background:#fff;border-radius:12px;padding:10px 6px;font-weight:800;font-size:15px;cursor:pointer}.choice small{display:block;color:#6b7280;font-weight:600;margin-top:3px}.choice.sel{border-color:#db2777;background:#fdf2f8;color:#9d174d}
+.group{font-weight:900;color:#be185d;margin:14px 0 8px}.service{text-align:left;font-size:14px}.slot{font-size:16px}
+input,select,textarea{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px;background:#fff}label{font-weight:800;font-size:13px;color:#475569;display:block;margin:10px 0 5px}
+.msg{padding:12px;border-radius:12px;background:#fff7ed;color:#9a3412;font-weight:700;line-height:1.5}.msg.ok{background:#ecfdf5;color:#065f46}.msg.err{background:#fef2f2;color:#991b1b}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #fbcfe8;padding:10px}.bottomin{max-width:640px;margin:auto}.summary{text-align:center;font-weight:900;color:#9d174d;margin-bottom:7px}
+button.main{width:100%;border:0;border-radius:13px;padding:15px;background:#0d9488;color:#fff;font-size:17px;font-weight:900;cursor:pointer}button.main:disabled{background:#cbd5e1}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99;align-items:center;justify-content:center;padding:16px}.modalbox{background:#fff;border-radius:18px;padding:20px;max-width:480px;width:100%;line-height:1.6}.modalbox button{width:100%;padding:14px;border:0;border-radius:12px;font-weight:900;font-size:16px;margin-top:8px;cursor:pointer}.green{background:#25D366;color:#fff}.grey{background:#f1f5f9}
+.next{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.next button{padding:11px 14px;border-radius:999px;border:1px solid #f9a8d4;background:#fff;color:#9d174d;font-weight:800}
+@media(max-width:430px){.grid{grid-template-columns:repeat(3,1fr)}.choice{font-size:14px;padding:10px 3px}}
+</style></head><body><div class="wrap">
+<div class="banner">🧪 V12.3 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<nav><a href="test.html">📅 排班</a><a class="on" href="booking-test.html">💅 預約</a><a href="admin-test.html">🔐 管理</a></nav>
+<div class="card"><h1>水晶閣預約</h1><div class="sub">揀分店 → 服務 → 日期 → 時間，系統只顯示真係有位嘅時間</div><div id="load-msg" class="msg">載入緊排班同預約資料…</div></div>
+
+<section class="card"><h2>1️⃣ 揀分店</h2><div class="grid" id="shops"></div></section>
+<section class="card"><h2>2️⃣ 揀服務 <small style="color:#6b7280">（可揀多項，加購會一齊計時間）</small></h2><div id="services"></div></section>
+<section class="card"><h2>3️⃣ 揀日期同師傅</h2>
+<label>日期</label><input type="date" id="date">
+<label>指定師傅（唔揀就由系統派最得閒嗰位）</label><select id="staff"><option value="auto">🌟 系統分配</option></select>
+</section>
+<section class="card"><h2>4️⃣ 揀時間</h2><div id="slots" class="msg">請先揀分店、服務同日期。</div><div id="next-days" class="next"></div>
+<p style="color:#6b7280;font-size:13px;line-height:1.5">搵唔到啱時間？唔好亂揀，撳下面「查詢其他時間」聯絡店舖，唔會建立假預約。</p>
+<button class="choice" style="width:100%" onclick="enquiry()">💬 查詢其他時間</button></section>
+<section class="card"><h2>5️⃣ 你嘅資料</h2>
+<label>姓名</label><input id="name" autocomplete="name" placeholder="例如：陳小姐">
+<label>手提電話</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="91234567">
+<label>備註（可留空）</label><textarea id="remarks" rows="2" placeholder="例如：趕時間／唔使拆甲／手腳同做"></textarea></section>
+</div>
+<div class="bottom"><div class="bottomin"><div class="summary" id="summary">未揀服務</div><button class="main" id="submit" disabled onclick="createHold()">預留呢個時間</button></div></div>
+<div class="modal" id="modal"><div class="modalbox"><h2 id="modal-title"></h2><div id="modal-text"></div><div id="modal-actions"></div></div></div>
+<script>
+const C=window.CPShared;
+const firebaseConfig={
+apiKey: "AIzaSyCsfaqMDLYAxXMW5ivDHAgJEwnFA5MuvqM",
+authDomain: "cp-schedule.firebaseapp.com",
+databaseURL: "https://cp-schedule-default-rtdb.firebaseio.com/",
+projectId: "cp-schedule",
+storageBucket: "cp-schedule.firebasestorage.app",
+messagingSenderId: "136891249500",
+appId: "1:136891249500:web:f3278b3ce642dc8d454799"
+};
+let database=null; try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);database=firebase.database();}catch(e){}
+const state={shop:'G2',serviceIds:new Set(),date:'',staff:'auto',slot:null,data:null,settings:C.mergeSettings(),hold:null,waMsg:''};
+const $=id=>document.getElementById(id); const esc=C.escapeHtml;
+function todayStr(){return C.formatDate(new Date());}
+function setMsg(t,type){const e=$('load-msg');e.textContent=t;e.className='msg '+(type||'');}
+function renderShops(){$('shops').innerHTML=C.ALL_SHOPS.map(s=>`<button class="choice ${state.shop===s?'sel':''}" onclick="pickShop('${s}')">${s}<small>${state.settings.seats[s]} 個座位</small></button>`).join('');}
+function renderServices(){const groups={};C.servicesWithSettings(state.settings).forEach(s=>{(groups[s.group]=groups[s.group]||[]).push(s);});
+ $('services').innerHTML=Object.keys(groups).map(g=>`<div class="group">${esc(g)}</div><div class="grid2">${groups[g].map(s=>`<button class="choice service ${state.serviceIds.has(s.id)?'sel':''}" onclick="toggleService('${s.id}')">${state.serviceIds.has(s.id)?'✓ ':''}${esc(s.zh)}<small>${s.duration} 分鐘</small></button>`).join('')}</div>`).join('');}
+function pickShop(s){state.shop=s;state.slot=null;renderShops();refresh();}
+function toggleService(id){state.serviceIds.has(id)?state.serviceIds.delete(id):state.serviceIds.add(id);state.slot=null;renderServices();refresh();}
+function selectedServices(){const map={};C.servicesWithSettings(state.settings).forEach(s=>map[s.id]=s);return [...state.serviceIds].map(id=>map[id]).filter(Boolean);}
+function duration(){return C.serviceDuration([...state.serviceIds],state.settings);}
+async function loadData(){
+ if(!database){setMsg('連唔到資料庫，請檢查網絡後重新整理。','err');return;}
+ const p=C.parseDate(state.date); if(!p)return;
+ setMsg('更新緊空檔…');
+ try{
+  const [emp,hol,ovr,book,set]=await Promise.all([
+   database.ref(C.DB_PREFIX+'employees').once('value'),
+   database.ref(C.DB_PREFIX+'holidays/'+p.monthKey).once('value'),
+   database.ref(C.DB_PREFIX+'overrides/'+p.monthKey).once('value'),
+   database.ref(C.DB_PREFIX+'bookings/'+p.monthKey).once('value'),
+   database.ref(C.DB_PREFIX+'booking_settings').once('value')]);
+  state.settings=C.mergeSettings(set.exists()?set.val():{});
+  state.data={employees:emp.exists()?emp.val():[],holidays:hol.exists()?hol.val():{},overrides:ovr.exists()?ovr.val():{},
+   bookings:C.flattenBookings(book.exists()?book.val():{},p.monthKey),settings:state.settings};
+  setMsg('已連接測試資料；時間會按排班、假期、手動微調、座位同已有預約即時計算。','ok');
+  renderShops();renderServices();refresh(false);
+ }catch(e){setMsg('載入失敗：'+e.message,'err');}
+}
+function refresh(reload=true){
+ state.date=$('date').value; state.staff=$('staff').value;
+ if(reload){loadData();return;}
+ updateSummary();
+ const box=$('slots'),next=$('next-days');next.innerHTML='';
+ if(!state.data||!duration()||!state.date){box.className='msg';box.textContent='請先揀分店、服務同日期。';return;}
+ const ctx=Object.assign({},state.data,{now:new Date()});
+ const result=C.findAvailableSlots(ctx,{shop:state.shop,date:state.date,staffName:state.staff,serviceIds:[...state.serviceIds],phone:$('phone').value});
+ // 師傅選單只列嗰日真係喺呢間店返工嘅師傅
+ const staffHere=result.schedule.assignments.filter(a=>a.shop===state.shop&&a.role!=='學徒'&&a.exists&&!a.onLeave);
+ const cur=$('staff').value;
+ $('staff').innerHTML='<option value="auto">🌟 系統分配</option>'+staffHere.map(a=>`<option value="${esc(a.name)}">#${esc(a.id)} ${esc(a.name)}（${a.start} 返工）</option>`).join('');
+ $('staff').value=staffHere.some(a=>a.name===cur)?cur:'auto';state.staff=$('staff').value;
+ if(state.staff!==cur){refresh(false);return;}
+ if(!result.slots.length){
+   box.className='msg err';box.innerHTML='呢日暫時無啱你嘅時間。可以試下之後幾日：';
+   for(let i=1;i<=7;i++){const d=C.addDays(state.date,i);const b=document.createElement('button');b.textContent=d.slice(5);b.onclick=()=>{$('date').value=d;state.slot=null;refresh();};next.appendChild(b);}
+   updateSummary();return;
+ }
+ box.className='';box.innerHTML='<div class="grid">'+result.slots.map(s=>`<button class="choice slot ${state.slot&&state.slot.time===s.time&&state.slot.staffName===s.staffName?'sel':''}" onclick="pickSlot('${s.time}','${esc(s.staffName)}')">${s.time}<small>${esc(s.staffName)}${s.availableStaff>1?' 等 '+s.availableStaff+' 位可選':''}</small></button>`).join('')+'</div>';
+ updateSummary();
+}
+function pickSlot(time,staffName){state.slot={time,staffName};refresh(false);}
+function updateSummary(){
+ const svc=selectedServices();const dur=duration();
+ $('summary').textContent=svc.length?`${state.shop}｜${state.date||'未揀日期'} ${state.slot?state.slot.time+'｜'+state.slot.staffName:'｜未揀時間'}｜${dur} 分鐘`:'未揀服務';
+ const phone=$('phone').value.replace(/[^\d]/g,'');
+ $('submit').disabled=!(state.slot&&svc.length&&$('name').value.trim()&&phone.length>=8&&!state.hold);
+ $('submit').textContent=state.hold?'已預留，請喺彈窗確認':'預留呢個時間';
+}
+function candidate(status){
+ const svc=selectedServices();const emp=C.migrateEmployees(state.data.employees).find(e=>e.name===state.slot.staffName)||{};
+ return{shop:state.shop,staffName:state.slot.staffName,staffId:emp.id||'',date:state.date,start:state.slot.time,
+ duration:duration(),serviceIds:[...state.serviceIds],item:svc.map(s=>s.zh).join(' + '),
+ serviceType:[...new Set(svc.map(s=>s.category))].join(','),customer:$('name').value.trim(),phone:$('phone').value,
+ remarks:$('remarks').value.trim(),source:'booking-test',status:status||'held',
+ holdExpiresAt:status==='held'?Date.now()+state.settings.holdMinutes*60000:null};
+}
+async function createHold(){
+ if(!state.slot)return; $('submit').disabled=true;$('submit').textContent='預留緊…';
+ const cand=candidate('held');
+ const ctx=Object.assign({},state.data,{now:new Date()});
+ const res=await C.createBookingAtomic(database,ctx,cand);
+ if(!res.ok){showModal('😢 呢個時間啱啱無咗',(res.reasons||[]).join('<br>')+'<br><br>我哋幫你重新載入最新空檔。',[{t:'重新揀時間',cls:'green',fn:closeModal}]);state.slot=null;await loadData();return;}
+ state.hold=Object.assign({},cand,res);updateSummary();
+ const left=state.settings.holdMinutes;
+ showModal('⏳ 已幫你預留 '+left+' 分鐘',`${esc(cand.shop)}｜${esc(cand.date)} ${esc(cand.start)}<br>師傅：${esc(cand.staffName)}<br>服務：${esc(cand.item)}（${cand.duration} 分鐘）<br><br>請確認無誤先撳「確認預約」；唔確認，預留會自動過期釋放。`,
+ [{t:'✅ 確認預約',cls:'green',fn:confirmHold},{t:'取消預留',cls:'grey',fn:cancelHold}]);
+}
+async function confirmHold(){
+ const b=state.hold;if(!b)return;
+ if(b.holdExpiresAt&&b.holdExpiresAt<=Date.now()){showModal('預留已過期','請重新揀時間。',[{t:'好',cls:'green',fn:closeModal}]);state.hold=null;state.slot=null;await loadData();return;}
+ await C.updateBookingStatus(database,b,'confirmed',{holdExpiresAt:null});
+ state.waMsg=`✨ 水晶閣預約確認（測試版）\n分店：${b.shop}\n日期：${b.date} ${b.start}\n師傅：${b.staffName}\n服務：${b.item}（${b.duration} 分鐘）\n顧客：${b.customer}（${String(b.phone).slice(-4)}）${b.remarks?'\n備註：'+b.remarks:''}`;
+ showModal('✅ 預約完成',esc(state.waMsg).replace(/\n/g,'<br>')+'<br><br>後台同排班頁會即時見到呢個預約。',
+ [{t:state.settings.whatsappNumber?'💬 用 WhatsApp 傳送確認':'📋 複製確認訊息',cls:'green',fn:sendWhatsApp},{t:'完成',cls:'grey',fn:async()=>{closeModal();state.hold=null;state.slot=null;await loadData();}}]);
+}
+async function cancelHold(){const b=state.hold;if(b)await C.updateBookingStatus(database,b,'cancelled',{holdExpiresAt:null});state.hold=null;closeModal();await loadData();}
+function enquiry(){
+ const svc=selectedServices().map(s=>s.zh).join(' + ')||'未揀服務';
+ state.waMsg=`你好，我想查詢水晶閣 ${state.shop} 預約。\n日期：${state.date||'未定'}\n服務：${svc}\n想要其他時間，請問有咩時間可以揀？`;
+ sendWhatsApp();
+}
+function sendWhatsApp(){
+ const num=state.settings.whatsappNumber;
+ if(!num){prompt('🧪 測試版未設定 WhatsApp 號碼，以下訊息可複製；正式版會喺後台設定號碼：',state.waMsg);return;}
+ window.location.href='https://wa.me/'+num+'?text='+encodeURIComponent(state.waMsg);
+}
+function showModal(title,html,actions){$('modal-title').textContent=title;$('modal-text').innerHTML=html;
+ $('modal-actions').innerHTML='';actions.forEach(a=>{const b=document.createElement('button');b.textContent=a.t;b.className=a.cls;b.onclick=a.fn;$('modal-actions').appendChild(b);});
+ $('modal').style.display='flex';}
+function closeModal(){$('modal').style.display='none';}
+$('date').min=todayStr();$('date').max=C.addDays(todayStr(),state.settings.advanceDays);$('date').value=todayStr();state.date=todayStr();
+$('date').addEventListener('change',()=>{state.slot=null;refresh();});
+$('staff').addEventListener('change',()=>{state.slot=null;refresh(false);});
+['name','phone','remarks'].forEach(id=>$(id).addEventListener('input',updateSummary));
+renderShops();renderServices();loadData();
+</script></body></html>

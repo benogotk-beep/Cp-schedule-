@@ -1,15 +1,14 @@
-```html
 <!DOCTYPE html>
 <html lang="zh-HK">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title id="web-title-tag">分店智能排班系統 V11.5-Ultimate Pro</title>
-    <link rel="stylesheet" href="style.css">
+    <title id="web-title-tag">分店智能排班系統 V12.3-三店測試版</title>
+    <link rel="stylesheet" href="style-test.css">
     
-    <!-- 🔮 1. 全域安全自鎖樣式 (解決衝突四與衝突一) -->
+    <!-- 🔮 1. 全域安全自鎖樣式 (解決導航鎖定與選單消失衝突) -->
     <style>
-        /* 🔒 管理員標籤鎖定樣式：強制顯示並反灰，覆蓋 app.js 的隱藏行為 */
+        /* 🔒 管理員標籤鎖定樣式：強制顯示並反灰，不從 DOM 隱藏 */
         .tab-btn {
             display: inline-block !important; /* 確保所有按鈕都顯示 */
         }
@@ -24,7 +23,7 @@
             display: inline-block !important; /* 強制防隱藏 */
         }
 
-        /* 強制顯示選單容器：覆蓋 app.js 對員工的隱藏限制 */
+        /* 📅 強制顯示選單與容器：覆蓋任何嘗試隱藏選單的限制 */
         .force-show-flex {
             display: flex !important;
             visibility: visible !important;
@@ -32,7 +31,16 @@
             pointer-events: auto !important;
         }
 
-        /* ⚠️ 當天有手動微調時的放假按鈕鎖定樣式 */
+        #my-month-year-select, 
+        #my-month-month-select, 
+        #my-month-staff-select {
+            display: inline-block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            pointer-events: auto !important;
+        }
+
+        /* ⚠️ 當天更表已被手動微調時的放假按鈕鎖定樣式 */
         .holiday-btn.override-locked {
             background-color: #f1f5f9 !important;
             color: #94a3b8 !important;
@@ -54,7 +62,7 @@
         }
     </style>
 
-    <!-- 🔮 2. 全域安全預載守護晶片 -->
+    <!-- 🔮 2. 全域安全預載守護晶片 (必須置於頂部防止 app-test.js 載入時發生 ReferenceError 崩潰) -->
     <script>
         window.approvalObserver = {
             observe: function() { console.log("🔍 觀察器防禦佔位晶片啟動中..."); },
@@ -79,10 +87,7 @@
 
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    
-    <!-- 🟢 iPad / iPhone 專屬 F12 控制台偵錯晶片 -->
-    <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-    <script>eruda.init();</script>
+
 </head>
 <body>
 
@@ -128,12 +133,13 @@
                 </div>
                 <div>
                     <label style="font-size: 12px; font-weight: bold; color: #4b5563; display: block; margin-bottom: 4px;">安全認證密碼：</label>
-                    <input type="password" id="login-password-input" class="login-input" placeholder="請輸入密碼" maxlength="12" style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-weight: bold;" onkeydown="if(event.key==='Enter') window.triggerGateLogin()">
+                    <input type="password" id="login-password-input" class="login-input" placeholder="請輸入密碼" maxlength="64" style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-weight: bold;" onkeydown="if(event.key==='Enter') window.triggerGateLogin()">
                 </div>
             </div>
 
             <button class="login-btn" onclick="window.triggerGateLogin()" style="width: 100%; padding: 12px; font-weight: bold;">安全登入驗證</button>
             <div id="login-fail-hint" style="color:var(--danger); font-size:12px; font-weight:bold; margin-top:10px; display:none;">❌ 帳號或密碼錯誤，請重新輸入！</div>
+            <div id="login-setup-hint" style="color:#64748b; font-size:11px; line-height:1.5; margin-top:10px; text-align:left;">🧪 呢個係測試版，帳號密碼同正式版分開。首次使用／未設定測試版管理員密碼：帳號輸入 <b>admin</b>，密碼欄輸入你想設定嘅新管理員密碼（最少 6 位），撳登入後確認即可完成設定。員工請用員工編號同管理員派發嘅密碼登入。</div>
         </div>
     </div>
 
@@ -148,6 +154,9 @@
         </div>
     </div>
 
+    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.3 — 資料與正式版完全分開，唔會影響正式排班</div>
+    <nav style="display:flex;gap:8px;margin-bottom:10px"><a href="test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a></nav>
+
     <!-- 🏷️ 標籤導航列 -->
     <div class="tab-bar" id="main-system-tab-bar" style="display: none;">
         <button class="tab-btn active" id="nav-schedule" onclick="switchTab('tab-schedule')">📅 每日排班</button>
@@ -159,6 +168,7 @@
         <button class="tab-btn" id="nav-settings" onclick="switchTab('tab-settings')">⚙️ 微調設定頁</button>
     </div>
 
+    <!-- 📅 每日排班 Tab -->
     <div id="tab-schedule" class="tab-content" style="display: none;">
         <div id="cloud-indicator" class="cloud-status status-offline">⏳ 正在初始化排班引擎晶片...</div>
         
@@ -172,7 +182,7 @@
         </div>
 
         <div class="card">
-            <div class="title" id="page-main-title">分店智能排班沙盒 <span style="color:var(--warning);">[V11.5-Ultimate]</span></div>
+            <div class="title" id="page-main-title">分店智能排班系統 V12.3-三店測試版</div>
             <div class="date-panel">
                 <select id="schedule-year-select" class="select-yr" onchange="handleDateContextChange()"></select>
                 <select id="schedule-month-select" class="select-mo" onchange="handleDateContextChange()"></select>
@@ -183,36 +193,35 @@
             <div id="total-working-text" style="text-align:center; font-size:13px; color:#111827; font-weight:bold; background:#f8fafc; padding:6px; border-radius:8px; border:1px solid #e5e7eb; margin:4px 0;">核心美甲師：0 人 ｜ 學徒：0 人 ｜ 總上班：0 人</div>
             <div id="today-leave-names-box" style="text-align:center; font-size:12px; color:#dc2626; margin-top:4px; background:#fdf2f2; padding:4px; border-radius:6px; border:1px dashed #fca5a5; font-weight:bold;">今日放假：無</div>
         </div>
-        <div class="grid-4" id="monitor-panel"></div>
-        <div id="shops-report-container"></div>
+        
+        <!-- 三店指標與排班卡片容器 -->
+        <div class="grid-3" id="monitor-panel" style="display: grid !important; margin-bottom: 12px;"></div>
+        <div id="booking-indicator" class="card" style="margin-bottom:12px;background:#fff7fb;border:1px solid #fbcfe8"></div>
+        <div id="schedule-warnings" class="schedule-warnings" style="display:none;"></div>
+        <div id="shops-report-container" style="display: block !important;"></div>
     </div>
 
-    <!-- 👤 個人每月排班 Tab ( UI 已強制還原第三張截圖的完美排版並防吞 ) -->
+    <!-- 👤 個人每月排班 Tab -->
     <div id="tab-my-month" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" style="margin-bottom:12px;">👤 員工個人當月排班及放假申請表</div>
             
             <div class="force-show-flex" style="flex-direction:column; gap:12px; margin-bottom:16px; background:#f8fafc; padding:14px; border-radius:12px; border:1px solid #e2e8f0;">
-                <!-- 頂部列：年月 -->
-                <div class="force-show-flex" style="justify-content:center; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div class="force-show-flex" style="justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; display: flex !important;">
                     <div style="display:inline-flex !important; align-items:center; background:white; padding:6px 10px; border-radius:8px; border:1px solid #cbd5e1;">
                         <label style="font-size:13px; font-weight:bold; color:#4b5563; margin-right:6px;">選取年份：</label>
-                        <select id="my-month-year-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="window.syncMyMonthDateToMain()">
-                        </select>
+                        <select id="my-month-year-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="window.syncMyMonthDateToMain()"></select>
                     </div>
                     <div style="display:inline-flex !important; align-items:center; background:white; padding:6px 10px; border-radius:8px; border:1px solid #cbd5e1;">
                         <label style="font-size:13px; font-weight:bold; color:#4b5563; margin-right:6px;">選取月份：</label>
-                        <select id="my-month-month-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="window.syncMyMonthDateToMain()">
-                        </select>
+                        <select id="my-month-month-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="window.syncMyMonthDateToMain()"></select>
                     </div>
                 </div>
 
-                <!-- 底部列：姓名與一鍵反選按鈕 -->
-                <div class="force-show-flex" style="justify-content:center; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div class="force-show-flex" style="justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; display: flex !important;">
                     <div style="display:inline-flex !important; align-items:center; background:white; padding:6px 10px; border-radius:8px; border:1px solid #cbd5e1;">
                         <label style="font-size:13px; font-weight:bold; color:#4b5563; margin-right:6px;">選取姓名：</label>
-                        <select id="my-month-staff-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="renderIndividualMonthCalendar()">
-                        </select>
+                        <select id="my-month-staff-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="renderIndividualMonthCalendar()"></select>
                     </div>
                     <button class="btn-invert" id="my-month-invert-btn" onclick="invertIndividualEmployeeHolidays()" style="display:inline-block !important; padding:8px 16px;">🔄 員工一鍵優化反選假期</button>
                 </div>
@@ -231,15 +240,14 @@
                             <th style="text-align:left;">📝 當天特別事項備註</th>
                         </tr>
                     </thead>
-                    <tbody id="my-month-calendar-body">
-                    </tbody>
+                    <tbody id="my-month-calendar-body"></tbody>
                 </table>
             </div>
             <button class="btn btn-save" style="background-color: var(--success);" id="my-month-save-btn">💾 儲存並提交當月變更要求</button>
         </div>
     </div>
 
-    <!-- 全月分析 -->
+    <!-- 📊 全月人手分析 Tab（三店版） -->
     <div id="tab-analysis" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" id="analysis-title-text" style="margin-bottom: 8px;">全月店鋪上班人手監控大表</div>
@@ -257,10 +265,9 @@
                             <th style="text-align:center;">星期</th>
                             <th class="col-mani" style="text-align:center; background:#f1f5f9; color:#1d4ed8;">核心美甲師</th>
                             <th class="col-app" style="text-align:center; background:#ecfdf5; color:#0f766e;">輔助學徒</th>
-                            <th class="col-shops" style="text-align:center; color:#4f46e5;">F79</th>
-                            <th class="col-shops" style="text-align:center; color:#9333ea;">GK3</th>
-                            <th class="col-shops" style="text-align:center; color:#d97706;">G38</th>
-                            <th class="col-shops" style="text-align:center; color:#0d9488;">G2</th>
+                            <th class="col-shops" style="text-align:center; color:#4f46e5;">F79A 師傅</th>
+                            <th class="col-shops" style="text-align:center; color:#0d9488;">G2 師傅</th>
+                            <th class="col-shops" style="text-align:center; color:#d97706;">G38A 師傅</th>
                         </tr>
                     </thead>
                     <tbody id="analysis-table-body"></tbody>
@@ -316,7 +323,7 @@
         </div>
     </div>
 
-    <!-- 🏖️ 放假大表 -->
+    <!-- 🏖️ 全月放假表 Tab -->
     <div id="tab-holidays" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" id="holiday-title-text" style="margin-bottom: 10px;">放假表 (管理層審閱大表)</div>
@@ -365,7 +372,7 @@
                     </table>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; gap:10px; flex-wrap:wrap;">
-                    <button class="btn" style="background-color: #f59e0b; color:white; padding:8px 16px; font-size:12px; font-weight:bold;" onclick="triggerRegenerateAllPasswords()">🔄 全員一鍵重算預設密碼</button>
+                    <button class="btn" style="background-color: #f59e0b; color:white; padding:8px 16px; font-size:12px; font-weight:bold;" onclick="triggerRegenerateAllPasswords()">🔄 全員一鍵隨機重設密碼</button>
                     <button class="btn btn-save" style="background-color: var(--primary); color:white; padding:8px 16px; font-size:12px; font-weight:bold;" onclick="saveEmployeesAccountsFromSettings()">💾 儲存員工帳密變更</button>
                 </div>
             </div>
@@ -385,32 +392,55 @@
                 <div class="settings-row"><span>美甲師 ⚠️ 告急人手：少於 or 等於</span><input type="number" id="cfg-limit-low" style="width:60px;"> 人</div>
                 <div class="settings-row"><span>美甲師 🟢 充沛人手：大於 or 等於</span><input type="number" id="cfg-limit-high" style="width:60px;"> 人</div>
             </div>
+            <div class="settings-section">
+                <span class="settings-label">🔐 登入密碼設定（管理員專屬）</span>
+                <div class="settings-row"><span>管理員密碼：</span><input type="password" id="cfg-pass-manager" style="width:200px;" placeholder="未設定（首次登入時設定）" autocomplete="new-password"></div>
+                <div class="settings-row"><span>員工通用密碼（可選）：</span><input type="password" id="cfg-pass-employee" style="width:200px;" placeholder="留空 = 停用通用密碼" autocomplete="new-password"></div>
+                <p style="font-size:11px; color:#64748b; line-height:1.5;">改完撳下面「儲存控制台微調配置」先會生效。清空管理員密碼會令下次登入變返首次設定模式，請小心。</p>
+            </div>
             <button class="btn btn-save" onclick="saveGlobalSystemSettings()">💾 儲存控制台微調配置並發佈雲端</button>
         </div>
     </div>
 
+    <!-- 雲端相容性隱性佔位插槽 -->
     <div id="nav-bookings" style="display: none !important;"></div>
     <div id="tab-bookings" style="display: none !important;"><div id="live-bookings-container"></div></div>
 
-    <!-- 2. 原生 App.js 動態排班系統主程式載入 (置於 body 底部) -->
-    <script src="app.js"></script>
+    <!-- 2. 原生 App.js 動態排班系統主程式載入 -->
+    <script src="shared-test.js"></script>
+    <script src="app-test.js"></script>
 
-    <!-- 3. 🔮 100% 防崩潰降級 ES5 守護腳本 (完全移除 let/const/箭頭函數，徹底杜絕 SyntaxError 導致的 Undefined) -->
+    <!-- 3. 🔮 100% 安全與舊版設備相容 ES5 守護腳本 -->
     <script>
         (function() {
             try {
-                // 重新實體化真實的 MutationObserver
-                window.approvalObserver = new MutationObserver(function() {
-                    if (typeof window.optimizeApprovalCenterUI === 'function') {
-                        window.optimizeApprovalCenterUI();
-                    }
-                });
+                var MutationObserverClass = window.MutationObserver || window.WebKitMutationObserver || window.MozMutationObserver;
+                if (MutationObserverClass) {
+                    window.approvalObserver = new MutationObserverClass(function() {
+                        if (typeof window.optimizeApprovalCenterUI === 'function') {
+                            window.optimizeApprovalCenterUI();
+                        }
+                    });
+                } else {
+                    window.approvalObserver = {
+                        observe: function() {},
+                        disconnect: function() {}
+                    };
+                }
 
                 window.rawEmployees = [];
+                window.escapeHtmlInline = function(value) {
+                    return String(value === undefined || value === null ? '' : value)
+                        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                };
+                window.settingNum = function(value, fallback) {
+                    var n = Number(value);
+                    return (value !== '' && value !== null && value !== undefined && isFinite(n)) ? n : fallback;
+                };
                 window.loggedInEmployeeName = ""; 
                 window.pendingConfirmCallback = null;
 
-                // ==================== 📢 高質感自訂彈出框核心防線 ====================
                 window.showSafeAlert = function(title, msg, icon) {
                     var modal = document.getElementById('custom-alert-modal');
                     var titleEl = document.getElementById('custom-alert-title');
@@ -429,7 +459,6 @@
                     if (modal) modal.style.setProperty('display', 'none', 'important');
                 };
 
-                // ==================== 🔐 二合一安全登入核心認證 ====================
                 window.triggerGateLogin = function() {
                     var usernameInput = document.getElementById('login-username-input');
                     var passwordInput = document.getElementById('login-password-input');
@@ -449,32 +478,14 @@
 
                     if (globalPassInput) globalPassInput.value = pVal;
 
-                    if (uVal === "9343" && pVal === "6973") {
-                        state.currentRole = 'manager';
-                        window.loggedInEmployeeName = "";
-                        document.body.classList.add('is-manager');
-                        window.safeSetDisplay('login-overlay', 'none');
-                        window.safeSetDisplay('main-system-tab-bar', 'flex');
-                        
-                        var roleTxt = document.getElementById('role-display-text');
-                        if (roleTxt) roleTxt.innerText = "👑 權限狀態：最高管理層模式（全系統已解鎖）";
-                        
-                        window.updateNavigationLockState();
-                        window.safeSetDisplay('manager-backup-zone', 'block');
-                        window.safeSetDisplay('btn-restore-auto-id', 'inline-block');
-                        if (failHint) failHint.style.display = 'none';
-                        if (typeof switchTab === 'function') switchTab('tab-schedule');
-                        window.showToastMessage("🎉 歡迎回來，親愛的管理員！");
-                        return;
-                    }
 
                     var matchedEmployee = (state.employees || []).filter(function(e) {
                         return e && String(e.id || "").trim() === uVal;
                     })[0];
 
                     if (matchedEmployee) {
-                        var expectedPass = String(matchedEmployee.password || (matchedEmployee.id + "22")).trim();
-                        if (pVal === expectedPass) {
+                        var expectedPass = String(matchedEmployee.password || "").trim();
+                        if (expectedPass && pVal === expectedPass) {
                             state.currentRole = 'employee';
                             window.loggedInEmployeeName = matchedEmployee.name;
                             document.body.classList.remove('is-manager');
@@ -494,44 +505,60 @@
                         }
                     }
 
-                    var globalEmpPass = (state.settings && state.settings.passEmployee) ? state.settings.passEmployee : "1234";
-                    var globalMgrPass = (state.settings && state.settings.passManager) ? state.settings.passManager : "8888";
+                    var globalEmpPass = (state.settings && state.settings.passEmployee) ? String(state.settings.passEmployee) : "";
+                    var globalMgrPass = (state.settings && state.settings.passManager) ? String(state.settings.passManager) : "";
 
-                    if (pVal === globalEmpPass) {
-                        state.currentRole = 'employee';
-                        window.loggedInEmployeeName = "";
-                        document.body.classList.remove('is-manager');
-                        window.safeSetDisplay('login-overlay', 'none');
-                        window.safeSetDisplay('main-system-tab-bar', 'flex');
-                        
-                        var eTxt = document.getElementById('role-display-text');
-                        if (eTxt) eTxt.innerText = "🔑 目前權限：普通員工模式（⚠️ 安全防線運作中）";
-                        
-                        window.updateNavigationLockState();
-                        window.safeSetDisplay('manager-backup-zone', 'none');
-                        window.safeSetDisplay('btn-restore-auto-id', 'none');
-                        if (failHint) failHint.style.display = 'none';
-                        if (typeof switchTab === 'function') switchTab('tab-schedule');
-                        window.showToastMessage("🎉 登入成功！");
-                        return;
+                    // 首次設定：系統未有管理員密碼時，用 admin 帳號設定新密碼（唔再有寫死預設密碼）
+                    if (!globalMgrPass && uVal === "admin") {
+                        if (window.database && window.isCloudMode && typeof window.isSettingsLoaded === 'function' && !window.isSettingsLoaded()) {
+                            window.showSafeAlert('⏳ 正在載入設定', '雲端設定載入中，請等幾秒再試，避免覆蓋現有管理員密碼。', '🔑');
+                            return;
+                        }
+                        if (pVal.length < 6) {
+                            window.showSafeAlert('🔐 首次設定管理員密碼', '系統未設定管理員密碼。請喺密碼欄輸入最少 6 位嘅新管理員密碼，再撳登入確認設定。', '🔑');
+                            return;
+                        }
+                        if (!window.confirm('系統未設定管理員密碼。確定將你剛輸入嘅密碼設定為管理員密碼？')) {
+                            return;
+                        }
+                        state.settings = state.settings || {};
+                        state.settings.passManager = pVal;
+                        if (typeof window.persistSystemSettings === 'function') window.persistSystemSettings();
+                        globalMgrPass = pVal;
                     }
 
-                    if (pVal === globalMgrPass) {
+                    // 管理員密碼優先過員工通用密碼（兩者相同時唔會被降格做員工）
+                    if (globalMgrPass && pVal === globalMgrPass) {
                         state.currentRole = 'manager';
                         window.loggedInEmployeeName = "";
                         document.body.classList.add('is-manager');
                         window.safeSetDisplay('login-overlay', 'none');
                         window.safeSetDisplay('main-system-tab-bar', 'flex');
-                        
                         var mTxt = document.getElementById('role-display-text');
                         if (mTxt) mTxt.innerText = "👑 權限狀態：最高管理層模式（全系統已解鎖）";
-                        
                         window.updateNavigationLockState();
                         window.safeSetDisplay('manager-backup-zone', 'block');
                         window.safeSetDisplay('btn-restore-auto-id', 'inline-block');
                         if (failHint) failHint.style.display = 'none';
                         if (typeof switchTab === 'function') switchTab('tab-schedule');
                         window.showToastMessage("🎉 歡迎回來，親愛的管理員！");
+                        return;
+                    }
+
+                    if (globalEmpPass && pVal === globalEmpPass) {
+                        state.currentRole = 'employee';
+                        window.loggedInEmployeeName = "";
+                        document.body.classList.remove('is-manager');
+                        window.safeSetDisplay('login-overlay', 'none');
+                        window.safeSetDisplay('main-system-tab-bar', 'flex');
+                        var eTxt = document.getElementById('role-display-text');
+                        if (eTxt) eTxt.innerText = "🔑 目前權限：普通員工模式（⚠️ 安全防線運作中）";
+                        window.updateNavigationLockState();
+                        window.safeSetDisplay('manager-backup-zone', 'none');
+                        window.safeSetDisplay('btn-restore-auto-id', 'none');
+                        if (failHint) failHint.style.display = 'none';
+                        if (typeof switchTab === 'function') switchTab('tab-schedule');
+                        window.showToastMessage("🎉 登入成功！");
                         return;
                     }
 
@@ -557,9 +584,14 @@
                     
                     var roleTxt = document.getElementById('role-display-text');
                     if (roleTxt) roleTxt.innerText = "🔑 目前權限：未登入";
+                    window.safeSetDisplay('manager-backup-zone', 'none');
+                    window.safeSetDisplay('btn-restore-auto-id', 'none');
+                    var quickDot = document.getElementById('quick-notify-dot');
+                    if (quickDot) quickDot.style.display = 'none';
+                    var staffSel = document.getElementById('my-month-staff-select');
+                    if (staffSel) { staffSel.disabled = false; staffSel.style.pointerEvents = ''; staffSel.style.opacity = ''; }
                 };
 
-                // ==================== 🔐 導航按鈕鎖定控制中心 (防 app.js 隱藏並反灰) ====================
                 window.updateNavigationLockState = function() {
                     var state = window.state || {};
                     var adminBtns = ['nav-analysis', 'nav-employees', 'nav-holidays', 'nav-approval-center', 'nav-settings'];
@@ -588,20 +620,21 @@
                     }
                 };
 
-                // ==================== 📅 「個人每月排班頁」選單聯鎖同步 ====================
                 window.initializeMyMonthSelectors = function() {
                     var mainYr = document.getElementById('schedule-year-select');
                     var mainMo = document.getElementById('schedule-month-select');
                     var myYr = document.getElementById('my-month-year-select');
                     var myMo = document.getElementById('my-month-month-select');
 
-                    if (mainYr && myYr && myYr.options.length === 0 && mainYr.options.length > 0) {
+                    if (mainYr && myYr && mainYr.options.length > 0 && myYr.innerHTML !== mainYr.innerHTML) {
+                        var keepYr = myYr.value || mainYr.value;
                         myYr.innerHTML = mainYr.innerHTML;
-                        myYr.value = mainYr.value;
+                        myYr.value = keepYr;
                     }
-                    if (mainMo && myMo && myMo.options.length === 0 && mainMo.options.length > 0) {
+                    if (mainMo && myMo && mainMo.options.length > 0 && myMo.innerHTML !== mainMo.innerHTML) {
+                        var keepMo = myMo.value || mainMo.value;
                         myMo.innerHTML = mainMo.innerHTML;
-                        myMo.value = mainMo.value;
+                        myMo.value = keepMo;
                     }
                 };
 
@@ -657,18 +690,21 @@
                 };
 
                 window.getActiveMonthKey = function() {
+                    var state = window.state || {};
+                    if (state.currentYear && state.currentMonth) {
+                        var month = parseInt(state.currentMonth);
+                        return state.currentYear + "-" + (month < 10 ? '0' + month : month);
+                    }
                     var ySelect = document.getElementById('schedule-year-select');
                     var mSelect = document.getElementById('schedule-month-select');
                     if (ySelect && mSelect && ySelect.value && mSelect.value) {
-                        var year = ySelect.value;
-                        var month = parseInt(mSelect.value);
-                        return year + "-" + (month < 10 ? '0' + month : month);
+                        var m2 = parseInt(mSelect.value);
+                        return ySelect.value + "-" + (m2 < 10 ? '0' + m2 : m2);
                     }
-                    var hkt = new Date(new Date().getTime() + 8 * 3600000);
-                    return hkt.getUTCFullYear() + "-" + ((hkt.getUTCMonth() + 1) < 10 ? '0' + (hkt.getUTCMonth() + 1) : (hkt.getUTCMonth() + 1));
+                    var now = new Date();
+                    return now.getFullYear() + "-" + ((now.getMonth() + 1) < 10 ? '0' + (now.getMonth() + 1) : (now.getMonth() + 1));
                 };
 
-                // 星期與天數輔助函數 (完全不依賴 app.js)
                 window.getDayOfWeekText = function(y, m, d) {
                     var date = new Date(y, m - 1, d);
                     var weekDays = ['日', '一', '二', '三', '四', '五', '六'];
@@ -687,7 +723,7 @@
                     var empInfo = employees.filter(function(e) { return e && e.name === staffName; })[0];
                     if (empInfo && empInfo.role === "學徒") return false;
 
-                    var alertThreshold = (state.settings && state.settings.limitLow) ? state.settings.limitLow : 3;
+                    var alertThreshold = window.settingNum(state.settings && state.settings.limitLow, 12);
 
                     var manicurists = employees.filter(function(e) { return e && e.role !== "學徒"; });
                     var totalMani = manicurists.length;
@@ -697,7 +733,7 @@
                     for (var i = 0; i < keys.length; i++) {
                         var name = keys[i];
                         var emp = employees.filter(function(e) { return e && e.name === name; })[0];
-                        if (emp && emp.role === "學徒") continue;
+                        if (!emp || emp.role === "學徒") continue;
 
                         var daysOff = holidays[name] || [];
                         var daysOffNums = [];
@@ -708,15 +744,31 @@
                         }
                     }
 
+                    var applicantAlreadyOff = (holidays[staffName] || []).map(Number).indexOf(Number(dayNum)) !== -1;
                     var currentWorkingCount = totalMani - offManiCount;
-                    return (currentWorkingCount - 1) <= alertThreshold;
+                    // 申請人本身已經放假就唔好再扣一次
+                    return applicantAlreadyOff ? currentWorkingCount <= alertThreshold
+                                               : (currentWorkingCount - 1) <= alertThreshold;
                 };
 
-                // ==================== 🏖️ 切換放假核心 (解決 undefined 與鎖定問題) ====================
                 window.toggleLocalHolidayDraft = function(name, day, btn) {
                     var state = window.state || {};
                     state.overrides = state.overrides || {};
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
+                    day = parseInt(day, 10);
+                    if (state.currentRole === 'employee' && window.loggedInEmployeeName && name !== window.loggedInEmployeeName) {
+                        window.showSafeAlert('🔒 權限不足', '員工只可以修改自己嘅放假申請。', '⚠️');
+                        return;
+                    }
+                    var now = new Date();
+                    var isPastDay = (state.currentYear < now.getFullYear() ||
+                        (state.currentYear === now.getFullYear() && state.currentMonth < now.getMonth() + 1) ||
+                        (state.currentYear === now.getFullYear() && state.currentMonth === now.getMonth() + 1 && day < now.getDate()));
+                    if (isPastDay && state.currentRole !== 'manager') {
+                        window.showSafeAlert('🔒 已鎖定', '過去日子嘅放假記錄唔可以修改。', '🛡️');
+                        return;
+                    }
+                    if (typeof window.markHolidaysDraftDirty === 'function') window.markHolidaysDraftDirty();
 
                     var dayKey = "day_" + day;
                     var hasOverride = !!(state.overrides[dayKey]);
@@ -727,7 +779,7 @@
                         return;
                     }
 
-                    if (!state.localHolidaysDraft[name]) state.localHolidaysDraft[name] = [];
+                    state.localHolidaysDraft[name] = (state.localHolidaysDraft[name] || []).map(Number).filter(function(d, i, a) { return d >= 1 && d <= 31 && a.indexOf(d) === i; });
                     var idx = state.localHolidaysDraft[name].indexOf(day);
                     var isAddingHoliday = (idx === -1);
 
@@ -770,7 +822,6 @@
                     }
                 };
 
-                // ==================== 📥 智庫審批中心動態計算 ====================
                 window.getManpowerStatsOnDay = function(dayNum, excludeName) {
                     var state = window.state || {};
                     var holidays = state.holidays || {};
@@ -786,7 +837,7 @@
                     for (var i = 0; i < keys.length; i++) {
                         var staffName = keys[i];
                         var emp = employees.filter(function(e) { return e && e.name === staffName; })[0];
-                        if (emp && emp.role === "學徒") continue; 
+                        if (!emp || emp.role === "學徒") continue;
 
                         var daysOff = holidays[staffName] || [];
                         var daysOffNums = [];
@@ -863,21 +914,21 @@
                         var d = cItem.day;
                         var name = cItem.staffName;
                         var stats = window.getManpowerStatsOnDay(d, name);
-                        var limitLow = (state.settings && state.settings.limitLow) ? state.settings.limitLow : 3;
+                        var limitLow = window.settingNum(state.settings && state.settings.limitLow, 12);
                         
                         var isAlert = stats.working <= limitLow;
                         var bgStyle = isAlert ? 'background:#fff1f2; border:1px solid #fca5a5; color:#9b1c1c;' : 'background:#f0fdf4; border:1px solid #bbf7d0; color:#03543f;';
-                        var stringifiedDraft = cItem.allDraftHols ? JSON.stringify(cItem.allDraftHols) : 'null';
+                        var esc = window.escapeHtmlInline;
 
                         container.innerHTML += '<div class="decision-card" style="background:white; border:1px solid #cbd5e1; border-radius:12px; padding:16px; margin-bottom:16px; box-shadow:0 4px 10px -1px rgba(0,0,0,0.06);">' +
                             '<div class="decision-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid #f1f5f9; padding-bottom:10px; flex-wrap:wrap; gap:10px;">' +
                                 '<div>' +
-                                    '<span style="font-size:16px; font-weight:bold; color:#0f172a; border-left: 4px solid var(--primary); padding-left: 8px;">' + name + '</span>' +
+                                    '<span style="font-size:16px; font-weight:bold; color:#0f172a; border-left: 4px solid var(--primary); padding-left: 8px;">' + esc(name) + '</span>' +
                                     '<span style="font-size:14px; font-weight:800; color:#1e293b; margin-left:12px; background:#f1f5f9; padding:4px 8px; border-radius:6px;">📅 申請放假：' + d + ' 號 (星期' + window.getDayOfWeekText(state.currentYear || 2026, state.currentMonth || 6, d) + ')</span>' +
                                 '</div>' +
                                 '<div style="display:flex; gap:8px;">' +
-                                    '<button class="btn" style="background:#16a34a; color:white; font-weight:bold; padding:6px 14px; border-radius:8px; font-size:12.5px; border:none; cursor:pointer;" onclick="window.actionApproveSingleHoliday(\'' + cItem.key + '\', \'' + name + '\', ' + d + ', ' + cItem.isNewFormat + ', ' + stringifiedDraft + ')">批准此天</button>' +
-                                    '<button class="btn" style="background:#dc2626; color:white; font-weight:bold; padding:6px 14px; border-radius:8px; font-size:12.5px; border:none; cursor:pointer;" onclick="window.actionRejectSingleHoliday(\'' + cItem.key + '\', \'' + name + '\', ' + d + ', ' + cItem.isNewFormat + ', ' + stringifiedDraft + ')">拒絕此天</button>' +
+                                    '<button class="btn" style="background:#16a34a; color:white; font-weight:bold; padding:6px 14px; border-radius:8px; font-size:12.5px; border:none; cursor:pointer;" data-approval-action="approve" data-approval-index="' + n + '">批准此天</button>' +
+                                    '<button class="btn" style="background:#dc2626; color:white; font-weight:bold; padding:6px 14px; border-radius:8px; font-size:12.5px; border:none; cursor:pointer;" data-approval-action="reject" data-approval-index="' + n + '">拒絕此天</button>' +
                                 '</div>' +
                             '</div>' +
                             '<div class="decision-info-block" style="padding:12px; border-radius:8px; ' + bgStyle + '">' +
@@ -886,88 +937,111 @@
                                     '<span>📢 當前店內：' + stats.working + ' 人上班</span>' +
                                 '</div>' +
                                 '<div style="font-size:12px; font-weight:bold; margin-bottom:4px; opacity:0.8;">⚠️ 安全臨界線限制：起碼需有 ' + limitLow + ' 人上班</div>' +
-                                '<div style="font-size:12.5px; margin-top:8px; padding-top:6px; border-top:1px dashed rgba(0,0,0,0.08); color:#ea580c; font-weight:bold;">📝 申請假理由：' + cItem.reason + '</div>' +
+                                '<div style="font-size:12.5px; margin-top:8px; padding-top:6px; border-top:1px dashed rgba(0,0,0,0.08); color:#ea580c; font-weight:bold;">📝 申請假理由：' + esc(cItem.reason) + '</div>' +
                             '</div>' +
                         '</div>';
+                    }
+                    window.__pendingApprovalItems = normalizedPendingItems;
+                    var approvalBtns = container.querySelectorAll('[data-approval-action]');
+                    for (var b = 0; b < approvalBtns.length; b++) {
+                        approvalBtns[b].addEventListener('click', function() {
+                            var item = (window.__pendingApprovalItems || [])[parseInt(this.getAttribute('data-approval-index'), 10)];
+                            if (!item) return;
+                            if (this.getAttribute('data-approval-action') === 'approve') {
+                                window.actionApproveSingleHoliday(item.key, item.staffName, item.day, item.isNewFormat, item.allDraftHols || null);
+                            } else {
+                                window.actionRejectSingleHoliday(item.key, item.staffName, item.day, item.isNewFormat, item.allDraftHols || null);
+                            }
+                        });
+                    }
+                };
+
+                window.removePendingApprovalItem = function(key, day, isNewFormat, allDraftHols, monthKey) {
+                    var state = window.state || {};
+                    var remaining = null;
+                    if (!isNewFormat && allDraftHols && allDraftHols.length > 1) {
+                        remaining = allDraftHols.filter(function(d) { return Number(d) !== Number(day); });
+                    }
+                    if (remaining && remaining.length) {
+                        if (state.pendingApprovals && state.pendingApprovals[key]) {
+                            state.pendingApprovals[key].requestedHolidays = remaining;
+                        }
+                        if (window.isCloudMode && window.database) {
+                            window.database.ref(window.DB_PREFIX + 'pending_approvals/' + monthKey + '/' + key + '/requestedHolidays').set(remaining);
+                        }
+                    } else {
+                        if (state.pendingApprovals) delete state.pendingApprovals[key];
+                        if (window.isCloudMode && window.database) {
+                            window.database.ref(window.DB_PREFIX + 'pending_approvals/' + monthKey + '/' + key).remove();
+                        }
+                    }
+                    if (!window.isCloudMode) {
+                        try { localStorage.setItem(window.DB_PREFIX + 'pending_approvals_' + monthKey, JSON.stringify(state.pendingApprovals || {})); } catch (e) {}
                     }
                 };
 
                 window.actionApproveSingleHoliday = function(key, staffName, day, isNewFormat, allDraftHols) {
                     var state = window.state || {};
+                    if (state.currentRole !== 'manager') {
+                        window.showSafeAlert('🔒 權限不足', '只有管理員可以審批放假申請。', '⚠️');
+                        return;
+                    }
+                    day = parseInt(day, 10);
                     var monthKey = window.getActiveMonthKey();
-                    var currentApproved = (state.holidays[staffName] || []).slice(); // ES5 拷貝
-                    
+                    var currentApproved = (state.holidays[staffName] || []).map(Number).slice();
                     if (currentApproved.indexOf(day) === -1) {
                         currentApproved.push(day);
                         currentApproved.sort(function(a, b) { return a - b; });
                     }
-                    
-                    if (typeof isCloudMode !== 'undefined' && isCloudMode && typeof database !== 'undefined') {
-                        database.ref('v8_holidays/' + monthKey + '/' + staffName).set(currentApproved).then(function() {
-                            if (isNewFormat) {
-                                database.ref('v8_pending_approvals/' + monthKey + '/' + key).remove();
-                            } else {
-                                if (allDraftHols && allDraftHols.length > 1) {
-                                    var remaining = allDraftHols.filter(function(d) { return d !== day; });
-                                    database.ref('v8_pending_approvals/' + monthKey + '/' + key + '/requestedHolidays').set(remaining);
-                                } else {
-                                    database.ref('v8_pending_approvals/' + monthKey + '/' + key).remove();
-                                }
-                            }
-                            window.showToastMessage("🎉 已成功批准 " + staffName + " 在 " + day + " 號放假！");
-                        }).catch(function(err) {
-                            window.showSafeAlert("❌ 操作失敗", "寫入雲端失敗，請稍後再試。", "⚠️");
-                        });
+                    state.holidays[staffName] = currentApproved;
+                    state.localHolidaysDraft = state.localHolidaysDraft || {};
+                    state.localHolidaysDraft[staffName] = currentApproved.slice();
+                    if (window.isCloudMode && window.database) {
+                        window.database.ref(window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName).set(currentApproved);
                     } else {
-                        state.holidays[staffName] = currentApproved;
-                        localStorage.setItem('v8_holidays_' + monthKey, JSON.stringify(state.holidays));
-                        window.showToastMessage("💾 本地批准成功 (離線)");
-                        if (typeof runScheduler === 'function') runScheduler();
-                        window.renderPendingApprovalsBox();
+                        try { localStorage.setItem(window.DB_PREFIX + 'holidays_' + monthKey, JSON.stringify(state.holidays)); } catch (e) {}
                     }
+                    window.removePendingApprovalItem(key, day, isNewFormat, allDraftHols, monthKey);
+                    window.showToastMessage("🎉 已成功批准 " + staffName + " 在 " + day + " 號放假！");
+                    window.renderPendingApprovalsBox();
+                    if (typeof runScheduler === 'function') runScheduler();
                 };
 
                 window.actionRejectSingleHoliday = function(key, staffName, day, isNewFormat, allDraftHols) {
                     var state = window.state || {};
+                    if (state.currentRole !== 'manager') {
+                        window.showSafeAlert('🔒 權限不足', '只有管理員可以審批放假申請。', '⚠️');
+                        return;
+                    }
+                    day = parseInt(day, 10);
                     var monthKey = window.getActiveMonthKey();
-                    
-                    var currentApproved = (state.holidays[staffName] || []).slice();
-                    currentApproved = currentApproved.filter(function(d) { return d !== day; });
-                    state.holidays[staffName] = currentApproved;
-                    
-                    if (state.localHolidaysDraft && state.localHolidaysDraft[staffName]) {
-                        state.localHolidaysDraft[staffName] = state.localHolidaysDraft[staffName].filter(function(d) { return d !== day; });
-                    }
-
-                    if (typeof isCloudMode !== 'undefined' && isCloudMode && typeof database !== 'undefined') {
-                        database.ref('v8_holidays/' + monthKey + '/' + staffName).set(currentApproved).then(function() {
-                            if (isNewFormat) {
-                                database.ref('v8_pending_approvals/' + monthKey + '/' + key).remove();
-                            } else {
-                                if (allDraftHols && allDraftHols.length > 1) {
-                                    var remaining = allDraftHols.filter(function(d) { return d !== day; });
-                                    database.ref('v8_pending_approvals/' + monthKey + '/' + key + '/requestedHolidays').set(remaining);
-                                } else {
-                                    database.ref('v8_pending_approvals/' + monthKey + '/' + key).remove();
-                                }
-                            }
-                            window.showToastMessage("🚫 已拒絕 " + staffName + " 在 " + day + " 號的放假申請。");
-                        }).catch(function(err) {
-                            window.showSafeAlert("❌ 操作失敗", "拒絕失敗，請重新操作。", "⚠️");
-                        });
-                    } else {
-                        localStorage.setItem('v8_holidays_' + monthKey, JSON.stringify(state.holidays));
-                        window.showToastMessage("💾 本地拒絕操作完成 (離線)");
-                        if (typeof runScheduler === 'function') runScheduler();
-                        window.renderPendingApprovalsBox();
-                    }
+                    // 拒絕只係唔批准今次申請，唔可以取消員工原本已批准嘅假期
+                    state.localHolidaysDraft = state.localHolidaysDraft || {};
+                    state.localHolidaysDraft[staffName] = (state.holidays[staffName] || []).map(Number).slice();
+                    window.removePendingApprovalItem(key, day, isNewFormat, allDraftHols, monthKey);
+                    window.showToastMessage("🚫 已拒絕 " + staffName + " 在 " + day + " 號的放假申請。");
+                    window.renderPendingApprovalsBox();
+                    if (typeof runScheduler === 'function') runScheduler();
                 };
 
                 window.saveSpecialNotesAndHolidaysData = function() {
                     var state = window.state || {};
                     var inputs = document.querySelectorAll('.calendar-special-note-input'); 
                     if (inputs.length === 0) return; 
-                    var staffName = inputs[0].getAttribute('data-staff');
+                    
+                    var firstInput = inputs[0];
+                    if (!firstInput) return;
+                    var staffName = firstInput.getAttribute('data-staff');
+                    if (!staffName) return;
+                    if (state.currentRole === 'employee' && window.loggedInEmployeeName && staffName !== window.loggedInEmployeeName) {
+                        window.showSafeAlert('🔒 權限不足', '員工只可以提交自己嘅放假申請。', '⚠️');
+                        return;
+                    }
+                    if (state.currentRole === 'none') {
+                        window.showSafeAlert('🔒 未登入', '請先登入再提交放假申請。', '⚠️');
+                        return;
+                    }
+
                     var monthKey = window.getActiveMonthKey(); 
                     var realToday = new Date(); 
                     var realDayNum = realToday.getDate(); 
@@ -996,8 +1070,11 @@
 
                     state.holidays = state.holidays || {};
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
-                    var originalHols = state.holidays[staffName] || []; 
-                    var draftHols = state.localHolidaysDraft[staffName] || [];
+                    var normDays = function(arr) {
+                        return (arr || []).map(Number).filter(function(d, i, a) { return d >= 1 && d <= 31 && a.indexOf(d) === i; }).sort(function(a, b) { return a - b; });
+                    };
+                    var originalHols = normDays(state.holidays[staffName]);
+                    var draftHols = normDays(state.localHolidaysDraft[staffName]);
 
                     if (!isManager) {
                         var daysInMonth = window.getDaysInMonthFallback(state.currentYear, state.currentMonth);
@@ -1022,6 +1099,17 @@
                         return; 
                     }
 
+                    if (!isManager) {
+                        var empInfo = (state.employees || []).filter(function(e) { return e && e.name === staffName; })[0];
+                        var leaveLimit = null;
+                        if (empInfo && empInfo.role === 'Part-time') leaveLimit = window.settingNum(state.settings && state.settings.maxPtLeave, 10);
+                        else if (empInfo) leaveLimit = window.settingNum(state.settings && state.settings.maxFtLeave, 4);
+                        if (leaveLimit !== null && draftHols.length > leaveLimit) {
+                            window.showSafeAlert('⚠️ 超出放假上限', staffName + ' 每月放假上限係 ' + leaveLimit + ' 天，而家揀咗 ' + draftHols.length + ' 天，請減少後再儲存（如需例外請聯絡管理員）。', '🛡️');
+                            return;
+                        }
+                    }
+
                     state.notes = state.notes || {};
                     if (!state.notes[staffName]) state.notes[staffName] = {}; 
                     for (var k = 0; k < inputs.length; k++) {
@@ -1037,17 +1125,19 @@
 
                     if (isManager) {
                         state.holidays[staffName] = draftHols;
-                        if (typeof isCloudMode !== 'undefined' && isCloudMode && typeof database !== 'undefined') { 
-                            database.ref('v8_holidays/' + monthKey + '/' + staffName).set(state.holidays[staffName]); 
-                            database.ref('v8_special_notes/' + monthKey + '/' + staffName).set(state.notes[staffName]); 
+                        if (window.isCloudMode && window.database) { 
+                            window.database.ref(window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName).set(state.holidays[staffName]); 
+                            window.database.ref(window.DB_PREFIX + 'special_notes/' + monthKey + '/' + staffName).set(state.notes[staffName]); 
                             window.showSafeAlert("🟢 變更完成", "經理已強制套用並儲存假期設定！", "💾");
                         } else { 
-                            localStorage.setItem('v8_holidays_' + monthKey, JSON.stringify(state.holidays)); 
-                            localStorage.setItem('v8_notes_' + monthKey, JSON.stringify(state.notes)); 
+                            localStorage.setItem(window.DB_PREFIX + 'holidays_' + monthKey, JSON.stringify(state.holidays)); 
+                            localStorage.setItem(window.DB_PREFIX + 'notes_' + monthKey, JSON.stringify(state.notes)); 
                             window.showSafeAlert("💾 本地儲存成功", "資料已安全寫入本地磁碟（離線狀態）", "💾"); 
                             if (typeof runScheduler === 'function') runScheduler(); 
                         }
+                        if (typeof window.clearHolidaysDraftDirty === 'function') window.clearHolidaysDraftDirty();
                         if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
+                        if (typeof runScheduler === 'function') runScheduler();
                         return;
                     }
 
@@ -1057,7 +1147,7 @@
                     var limitYear = realYearNum; 
                     var limitMonth = realMonthNum + 1; 
                     if (limitMonth > 12) { limitMonth = 1; limitYear += 1; }
-                    var lockD = (state.settings && state.settings.lockDay) ? state.settings.lockDay : 26;
+                    var lockD = window.settingNum(state.settings && state.settings.lockDay, 26);
                     var isAfterLockDay = (realDayNum >= lockD && (state.currentYear < limitYear || (state.currentYear === limitYear && state.currentMonth <= limitMonth)));
 
                     for (var x = 0; x < addedDays.length; x++) {
@@ -1075,55 +1165,82 @@
 
                     state.holidays[staffName] = nextApprovedHolidays;
 
-                    if (typeof isCloudMode !== 'undefined' && isCloudMode && typeof database !== 'undefined') {
-                        database.ref('v8_holidays/' + monthKey + '/' + staffName).set(nextApprovedHolidays);
-                        database.ref('v8_special_notes/' + monthKey + '/' + staffName).set(state.notes[staffName]);
+                    // 已有相同待審申請就唔好重複建立
+                    var existingPending = state.pendingApprovals || {};
+                    var alreadyPendingDays = {};
+                    Object.keys(existingPending).forEach(function(k) {
+                        var item = existingPending[k];
+                        if (item && item.name === staffName && item.day !== undefined) alreadyPendingDays[Number(item.day)] = true;
+                    });
+                    var newPendingDays = pendingDays.filter(function(d) { return !alreadyPendingDays[d]; });
 
-                        if (pendingDays.length > 0) {
-                            for (var p = 0; p < pendingDays.length; p++) {
-                                var pd = pendingDays[p];
-                                database.ref('v8_pending_approvals/' + monthKey).push({
-                                    name: staffName,
-                                    day: pd, 
-                                    reason: state.notes[staffName]['day_' + pd] || '',
-                                    timestamp: firebase.database.ServerValue.TIMESTAMP
-                                });
-                            }
-                            window.showSafeAlert("⏳ 請假已送審", "部分放假日期（" + pendingDays.join(', ') + " 號）因人手不足或超出月底截止日，已成功分送至【審批中心】進行單天覆核。其餘變更已即時生效！", "✉️");
-                        } else {
-                            window.showSafeAlert("🟢 儲存成功", "修改已順利發佈！(所有更動均符合安全額度，已直接自動批准生效)", "🎉");
-                        }
+                    if (window.isCloudMode && window.database) {
+                        window.database.ref(window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName).set(nextApprovedHolidays);
+                        window.database.ref(window.DB_PREFIX + 'special_notes/' + monthKey + '/' + staffName).set(state.notes[staffName]);
+                        newPendingDays.forEach(function(pd) {
+                            window.database.ref(window.DB_PREFIX + 'pending_approvals/' + monthKey).push({
+                                name: staffName,
+                                day: pd,
+                                reason: state.notes[staffName]['day_' + pd] || '',
+                                timestamp: (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
+                                    ? firebase.database.ServerValue.TIMESTAMP : Date.now()
+                            });
+                        });
                     } else {
-                        localStorage.setItem('v8_holidays_' + monthKey, JSON.stringify(state.holidays)); 
-                        localStorage.setItem('v8_notes_' + monthKey, JSON.stringify(state.notes)); 
-                        window.showSafeAlert("💾 本地儲存成功", "資料已安全寫入本地儲碟（離線狀態）", "💾"); 
-                        if (typeof runScheduler === 'function') runScheduler(); 
+                        try {
+                            localStorage.setItem(window.DB_PREFIX + 'holidays_' + monthKey, JSON.stringify(state.holidays));
+                            localStorage.setItem(window.DB_PREFIX + 'notes_' + monthKey, JSON.stringify(state.notes));
+                        } catch (e) {}
+                        // 離線都要建立待審申請，唔可以靜靜雞唔見咗
+                        state.pendingApprovals = state.pendingApprovals || {};
+                        newPendingDays.forEach(function(pd) {
+                            var key = 'local_' + staffName + '_' + pd + '_' + Date.now();
+                            state.pendingApprovals[key] = {
+                                name: staffName, day: pd,
+                                reason: state.notes[staffName]['day_' + pd] || '',
+                                timestamp: Date.now()
+                            };
+                        });
+                        try { localStorage.setItem(window.DB_PREFIX + 'pending_approvals_' + monthKey, JSON.stringify(state.pendingApprovals)); } catch (e) {}
                     }
+                    if (pendingDays.length > 0) {
+                        window.showSafeAlert("⏳ 請假已送審", "部分放假日期（" + pendingDays.join(', ') + " 號）因人手不足或超出月底截止日，已送至【審批中心】覆核。其餘變更已即時生效！", "✉️");
+                    } else {
+                        window.showSafeAlert("🟢 儲存成功", "修改已順利發佈！(所有更動均符合安全額度，已直接自動批准生效)", "🎉");
+                    }
+                    // 草稿同步返已批准結果，待審日子唔好喺個人月曆扮已批准
+                    state.localHolidaysDraft[staffName] = nextApprovedHolidays.slice();
+                    if (typeof window.clearHolidaysDraftDirty === 'function') window.clearHolidaysDraftDirty();
+                    if (typeof runScheduler === 'function') runScheduler();
 
                     if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
                 };
 
-                // ==================== 🛠️ 背景定時連鎖校正器 ====================
                 setInterval(function() {
-                    if (window.loggedInEmployeeName) {
-                        var select = document.getElementById('my-month-staff-select');
-                        if (select) {
-                            if (select.value !== window.loggedInEmployeeName) {
+                    var select = document.getElementById('my-month-staff-select');
+                    if (select) {
+                        if (window.loggedInEmployeeName && window.state && window.state.currentRole === 'employee') {
+                            var hasOption = false;
+                            for (var i = 0; i < select.options.length; i++) {
+                                if (select.options[i].value === window.loggedInEmployeeName) hasOption = true;
+                            }
+                            if (hasOption && select.value !== window.loggedInEmployeeName) {
                                 select.value = window.loggedInEmployeeName;
-                                var event = document.createEvent('HTMLEvents');
-                                event.initEvent('change', false, true);
-                                select.dispatchEvent(event);
+                                if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
                             }
                             select.disabled = true;
                             select.style.pointerEvents = 'none';
                             select.style.opacity = '0.75';
+                        } else if (select.disabled) {
+                            select.disabled = false;
+                            select.style.pointerEvents = '';
+                            select.style.opacity = '';
                         }
                     }
                     window.initializeMyMonthSelectors();
                     window.syncMainToMyMonthDate();
-                }, 100);
+                }, 500);
 
-                // DOM 載入綁定
                 document.addEventListener('DOMContentLoaded', function() {
                     var warnCancel = document.getElementById('warning-cancel-btn');
                     var warnConfirm = document.getElementById('warning-confirm-btn');
@@ -1152,21 +1269,71 @@
                     }
 
                     var appCenterContainer = document.getElementById('smart-approval-list-container');
-                    if (appCenterContainer) {
+                    if (appCenterContainer && window.approvalObserver && typeof window.approvalObserver.observe === 'function') {
                         window.approvalObserver.observe(appCenterContainer, { childList: true, subtree: true });
                     }
 
-                    var originalSwitchTab = window.switchTab;
-                    window.switchTab = function(tabId) {
-                        if (typeof originalSwitchTab === 'function') originalSwitchTab(tabId);
-                        
-                        if (tabId === 'tab-settings' && typeof window.renderSettingsAccountsList === 'function') {
-                            window.renderSettingsAccountsList(window.state.employees || []);
-                        }
-                        if (tabId === 'tab-approval-center') {
-                            window.renderPendingApprovalsBox();
-                        }
-                    };
+// 🟢 替換為 100% 完整的頁籤顯示與數據渲染大腦：
+window.switchTab = function(tabId) {
+    var managerTabs = ['tab-analysis', 'tab-employees', 'tab-holidays', 'tab-approval-center', 'tab-settings'];
+    var role = (window.state && window.state.currentRole) || 'none';
+    if (role === 'none') return;
+    if (managerTabs.indexOf(tabId) !== -1 && role !== 'manager') {
+        window.showSafeAlert('🔒 權限不足', '呢個頁面只供管理員使用。', '⚠️');
+        tabId = 'tab-schedule';
+    }
+    // 1. 隱藏所有頁籤內容區塊
+    var contents = document.querySelectorAll('.tab-content');
+    for (var i = 0; i < contents.length; i++) {
+        contents[i].style.setProperty('display', 'none', 'important');
+    }
+    
+    // 2. 移除所有導航按鈕的高亮狀態
+    var btns = document.querySelectorAll('.tab-btn');
+    for (var j = 0; j < btns.length; j++) {
+        btns[j].classList.remove('active');
+    }
+
+    // 3. 強制顯示目標頁籤內容
+    var targetContent = document.getElementById(tabId);
+    if (targetContent) {
+        targetContent.style.setProperty('display', 'block', 'important');
+    }
+
+    // 4. 高亮對應的導航按鈕
+    var targetBtnId = tabId.replace('tab-', 'nav-');
+    var targetBtn = document.getElementById(targetBtnId);
+    if (targetBtn) {
+        targetBtn.classList.add('active');
+    }
+
+    // 5. 根據切換的頁籤，觸發對應的畫面渲染
+    if (tabId === 'tab-schedule' && typeof runScheduler === 'function') {
+        runScheduler();
+    }
+    if (tabId === 'tab-my-month' && typeof renderIndividualMonthCalendar === 'function') {
+        renderIndividualMonthCalendar();
+    }
+    if (tabId === 'tab-analysis' && typeof renderMonthlyAnalysis === 'function') {
+        renderMonthlyAnalysis();
+    }
+    if (tabId === 'tab-approval-center' && typeof renderPendingApprovalsBox === 'function') {
+        renderPendingApprovalsBox();
+    }
+    if (tabId === 'tab-employees' && typeof renderEmployeeTable === 'function') {
+        renderEmployeeTable();
+    }
+    if (tabId === 'tab-holidays' && typeof renderHolidayTable === 'function') {
+        renderHolidayTable();
+    }
+    if (tabId === 'tab-settings') {
+        if (typeof syncSettingsToForm === 'function') syncSettingsToForm();
+        if (typeof window.renderSettingsAccountsList === 'function') {
+            window.renderSettingsAccountsList(window.state.employees || []);
+        }
+    }
+};
+
                 });
 
                 window.showToastMessage = function(msg) {
@@ -1183,6 +1350,3 @@
     </script>
 </body>
 </html>
-
-
-```
