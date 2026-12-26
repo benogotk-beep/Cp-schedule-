@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.2-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.3-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -297,29 +297,106 @@ function shopTimeCost(techs, shop, isSun) {
     const assignment = minCostAssignment(matrix);
     return assignment.reduce((sum, col, row) => sum + (col >= 0 ? matrix[row][col] : 20000), 0);
 }
-function assignShopTechShifts(techs, shop, isSun, warnings) {
+
+// V12.4.3 預約感知排班：指定師傅嘅已確認/預留預約係硬約束——
+// 師傅當日要去預約嗰間店、上班時間唔遲過第一個預約；待安排預約唔影響排班。
+function bookingConstraintsForDay(bookingsInput, dateStr) {
+    const list = Array.isArray(bookingsInput) ? bookingsInput
+        : (bookingsInput && typeof bookingsInput === 'object' ? flattenBookings(bookingsInput, String(dateStr||'').slice(0,7)) : []);
+    const map = {};
+    list.forEach(b => {
+        if (!b || b.date !== dateStr) return;
+        if (typeof isActiveBooking === 'function' && !isActiveBooking(b)) return;
+        const name = normalizeName(b.staffName);
+        if (!name || name === '待安排' || b.unassigned) return;
+        const start = extractTime(b.start || b.time);
+        if (!start) return;
+        const shop = migrateShopName(b.shop);
+        const con = map[name] || (map[name] = { name, shops: [], firstStart: start, bookings: [] });
+        if (shop && !con.shops.includes(shop)) con.shops.push(shop);
+        if (timeToMinutes(start) < timeToMinutes(con.firstStart)) con.firstStart = start;
+        con.bookings.push({ start, shop });
+    });
+    Object.values(map).forEach(con => con.bookings.sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start)));
+    return map;
+}
+function bookingConstraintPenalty(emp, shop, con) {
+    if (!con) return 0;
+    let penalty = 0;
+    if (con.shops.length === 1 && shop !== con.shops[0]) penalty += 50000000;
+    if (con.firstStart && !parseEmployeeTimes(emp).some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) penalty += 20000000;
+    return penalty;
+}
+// 檢查一份已定排班（尤其手動微調）同指定預約有無衝突，警告要具體到人/時間/店。
+function bookingConflictWarnings(report, employeesInput, holidaysInput, bookingsInput, dateStr) {
+    const warnings = [];
+    const employees = migrateEmployees(employeesInput || []);
+    const byName = {}; employees.forEach(e => byName[e.name] = e);
+    const holidays = normalizeHolidays(holidaysInput);
+    const p = parseDate(dateStr);
+    const cons = bookingConstraintsForDay(bookingsInput, dateStr);
+    const slotByName = {};
+    ALL_SHOPS.forEach(shop => (report && report[shop] || []).forEach(slot => {
+        const name = normalizeName(slot && slot.name);
+        if (name && !slotByName[name]) slotByName[name] = { shop, start: extractTime(slot.time) };
+    }));
+    Object.values(cons).forEach(con => {
+        const emp = byName[con.name];
+        if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
+        if (!emp) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
+        if (emp.role === '學徒') warnings.push(`⚠️ ${con.name} 係學徒但有 ${con.firstStart} 指定預約，學徒唔可以獨立接預約，請改派師傅。`);
+        if (p && (holidays[con.name] || []).includes(p.day)) warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅。`);
+        const times = parseEmployeeTimes(emp);
+        if (times.length && !times.some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) {
+            warnings.push(`⚠️ ${con.name} 最早登記上班時間 ${times.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0]}，遲過 ${con.firstStart} 預約，排班無法配合，請改預約時間或補登記時間。`);
+        }
+        const slot = slotByName[con.name];
+        if (!slot) {
+            if (!(p && (holidays[con.name] || []).includes(p.day))) warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），但當日排班無此人，請還原自動排班或修正微調。`);
+            return;
+        }
+        con.bookings.forEach(b => {
+            if (b.shop && slot.shop !== b.shop) warnings.push(`⚠️ 預約衝突：${con.name} ${b.start} 預約喺 ${b.shop}，但排班去 ${slot.shop}，請修正微調或改預約。`);
+            if (slot.start && timeToMinutes(slot.start) > timeToMinutes(b.start)) warnings.push(`⚠️ 預約衝突：${con.name} ${b.start} 有預約（${b.shop||slot.shop}），但排班 ${slot.start} 先返工，客人到咗師傅未到；請將上班時間改早至 ${b.start} 或之前（登記時間內），或撳一鍵修正。`);
+        });
+    });
+    return warnings;
+}
+
+function assignShopTechShifts(techs, shop, isSun, warnings, constraints) {
     if (!techs.length) return [];
     const categories = shopShiftCategories(shop, techs.length, isSun);
     const choices = techs.map(emp => categories.map(cat => timeChoiceForCategory(emp, cat, shop, isSun)));
     // 微小 tie-break：成本相同時保持員工名單原本次序，結果穩定唔會日日跳
-    const matrix = choices.map((row, i) => row.map((c, j) => c.cost * 10000 + i * 100 + j));
+    const matrix = choices.map((row, i) => row.map((c, j) => {
+        const con = constraints && constraints[techs[i].name];
+        const late = con && c.time && timeToMinutes(c.time) > timeToMinutes(con.firstStart) ? 5000000 : 0;
+        return (c.cost + late) * 10000 + i * 100 + j;
+    }));
     const assignment = minCostAssignment(matrix);
     const slots = techs.map((emp, i) => {
         const col = assignment[i];
         const cat = categories[col];
-        const choice = choices[i][col];
+        let choice = choices[i][col];
+        let catLabel = cat;
+        const con = constraints && constraints[emp.name];
+        if (con && choice.time && timeToMinutes(choice.time) > timeToMinutes(con.firstStart)) {
+            // 班次類別配唔到都要守預約：揀優先次序最高、唔遲過第一個預約嘅登記時間
+            const okTimes = parseEmployeeTimes(emp).filter(t => timeToMinutes(t) <= timeToMinutes(con.firstStart));
+            if (okTimes.length) { choice = { time: okTimes[0], rank: parseEmployeeTimes(emp).indexOf(okTimes[0]), ok: true, cost: 0 }; catLabel = shiftCategoryOf(okTimes[0]); }
+        }
         if (!choice.time) {
             warnings.push(`${emp.name} 未有登記上班時間，請喺員工管理補返。`);
         } else if (!choice.ok) {
             warnings.push(`${emp.name} 喺 ${shop} 無${cat}登記時間（其優先時間為 ${parseEmployeeTimes(emp).join('、')}），已用其第一選擇 ${choice.time}，請管理員確認。`);
         }
-        return { name: emp.name, time: `${cat} (${choice.time})`, role: emp.role, _catOrder: ['早班', '中班', '晚班'].indexOf(cat), _idx: i };
+        return { name: emp.name, time: `${catLabel} (${choice.time})`, role: emp.role, _catOrder: ['早班', '中班', '晚班'].indexOf(catLabel), _idx: i };
     });
     slots.sort((a, b) => (a._catOrder - b._catOrder) || (a._idx - b._idx));
     slots.forEach(s => { delete s._catOrder; delete s._idx; });
     return slots;
 }
-function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput) {
+function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput, bookingsInput) {
     const warnings = [];
     const isSun = new Date(year, month - 1, dayNumber).getDay() === 0;
     const holidays = normalizeHolidays(holidaysInput);
@@ -333,6 +410,8 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput)
         return !(holidays[name] || []).includes(dayNumber);
     }).map(e => Object.assign({}, e, { name: normalizeName(e.name), role: normalizeRole(e.role) }));
     const technicians = activeStaff.filter(e => e.role !== '學徒');
+    const dateStr = year + '-' + String(month).padStart(2,'0') + '-' + String(dayNumber).padStart(2,'0');
+    const constraints = bookingConstraintsForDay(bookingsInput, dateStr);
     const apprentices = activeStaff.filter(e => e.role === '學徒');
     const M = technicians.length;
     const targets = computeTechTargets(M);
@@ -363,7 +442,7 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput)
             const timeCost = slot.cat
                 ? timeChoiceForCategory(emp, slot.cat, slot.shop, isSun).cost
                 : Math.min.apply(null, ['早班', '中班', '晚班'].map(c => timeChoiceForCategory(emp, c, slot.shop, isSun).cost));
-            return (slot.overflow ? 1000000 : 0) + rank * 500 + timeCost + idx * 0.001;
+            return (slot.overflow ? 1000000 : 0) + bookingConstraintPenalty(emp, slot.shop, constraints[emp.name]) + rank * 500 + timeCost + idx * 0.001;
         }));
         const cols = minCostAssignment(matrix);
         technicians.forEach((emp, idx) => { assignment[emp.name] = slots[cols[idx]].shop; });
@@ -385,7 +464,7 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput)
     const shopObjective = (shop, list) => {
         const key = shop + '|' + list.map(emp => emp.name).join(',');
         if (objectiveCache.has(key)) return objectiveCache.get(key);
-        const value = shopTimeCost(list, shop, isSun) + list.reduce((sum, emp) => sum + rankPenaltyFor(emp, shop), 0);
+        const value = shopTimeCost(list, shop, isSun) + list.reduce((sum, emp) => sum + rankPenaltyFor(emp, shop) + bookingConstraintPenalty(emp, shop, constraints[emp.name]), 0);
         objectiveCache.set(key, value);
         return value;
     };
@@ -436,6 +515,22 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput)
         }
     });
 
+    // 預約約束無法完全滿足時明確警告（排班本身仍然有效，唔會空白/崩潰）
+    Object.values(constraints).forEach(con => {
+        const empAll = (employees || []).find(e => normalizeName(e.name) === con.name);
+        if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
+        if (!empAll) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
+        if (normalizeRole(empAll.role) === '學徒') warnings.push(`⚠️ ${con.name} 係學徒但有 ${con.firstStart} 指定預約，學徒唔可以獨立接預約，請改派師傅。`);
+        if ((holidays[con.name] || []).includes(dayNumber)) warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅。`);
+        const times = parseEmployeeTimes(empAll);
+        if (times.length && !times.some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) {
+            warnings.push(`⚠️ ${con.name} 最早登記上班時間 ${times.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0]}，遲過 ${con.firstStart} 預約，排班無法配合，請改預約時間或補登記時間。`);
+        }
+        if (assignment[con.name] && con.shops.length === 1 && assignment[con.name] !== con.shops[0]) {
+            warnings.push(`⚠️ 預約衝突：${con.name} ${con.firstStart} 預約喺 ${con.shops[0]}，但排班去 ${assignment[con.name]}（可去店舖/人手限制下無法配合），請管理員處理。`);
+        }
+    });
+
     // --- 學徒分配：常規 G2、G38A 各 1；多出嘅分去 G2/G38A；F79A 只喺唯一可去店時先派 ---
     const apprenticeCounts = { F79A: 0, G2: 0, G38A: 0 };
     const sortedApps = apprentices
@@ -473,7 +568,7 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput)
 
     const report = { F79A: [], G2: [], G38A: [] };
     ALL_SHOPS.forEach(shop => {
-        const slots = assignShopTechShifts(shopTechs[shop], shop, isSun, warnings);
+        const slots = assignShopTechShifts(shopTechs[shop], shop, isSun, warnings, constraints);
         shopApps[shop].forEach(emp => {
             const times = parseEmployeeTimes(emp);
             if (times.length === 0) {
@@ -616,14 +711,14 @@ function validateServiceSelection(serviceIds,settings){
   return {ok:reasons.length===0,reasons,duration,maxDuration};
 }
 // 單一真相：排班資料 -> 當日每位員工喺邊間店、幾點返工。手動微調存在時完全跟微調。
-function computeSchedule(dateStr, employeesInput, holidaysInput, overridesInput) {
+function computeSchedule(dateStr, employeesInput, holidaysInput, overridesInput, bookingsInput) {
   const p=parseDate(dateStr); if(!p) return {date:dateStr,assignments:[],report:{F79A:[],G2:[],G38A:[]},warnings:['日期格式唔啱']};
   const employees=migrateEmployees(employeesInput); const byName={}; employees.forEach(e=>byName[e.name]=e);
   const holidays=normalizeHolidays(holidaysInput);
   const overrideDay=overridesInput&&overridesInput[p.dayKey];
   let report,warnings=[],source='auto';
-  if(overrideDay){ report=migrateDayOverride(overrideDay); source='override'; }
-  else { const r=calculateAutoSchedule(p.year,p.month,p.day,employees,holidays); report=r.report; warnings=r.warnings||[]; }
+  if(overrideDay){ report=migrateDayOverride(overrideDay); source='override'; warnings=bookingConflictWarnings(report, employees, holidays, bookingsInput, dateStr); }
+  else { const r=calculateAutoSchedule(p.year,p.month,p.day,employees,holidays,bookingsInput); report=r.report; warnings=r.warnings||[]; }
   const assignments=[];
   ALL_SHOPS.forEach(shop=>{(report[shop]||[]).forEach(slot=>{
     const name=normalizeName(slot&&slot.name); if(!name)return;
@@ -705,7 +800,7 @@ function validateCandidate(context,candidate,excludeId){
   if(!shop)reasons.push('未揀分店');
   const start=extractTime(candidate.start); const duration=parseInt(candidate.duration,10)||serviceDuration(candidate.serviceIds,settings);
   if(!start)reasons.push('未揀時間'); if(!duration)reasons.push('未揀服務');
-  const schedule=context.schedule||computeSchedule(candidate.date,context.employees,context.holidays,context.overrides);
+  const schedule=context.schedule||computeSchedule(candidate.date,context.employees,context.holidays,context.overrides,context.bookings);
   const assignment=schedule.assignments.find(a=>a.name===normalizeName(candidate.staffName));
   const emp=migrateEmployees(context.employees).find(e=>e.name===normalizeName(candidate.staffName));
   if(!emp)reasons.push('師傅唔存在');
@@ -765,7 +860,7 @@ function validateCandidate(context,candidate,excludeId){
 }
 function findAvailableSlots(context,options){
   options=options||{}; const settings=mergeSettings(context.settings);
-  const schedule=context.schedule||computeSchedule(options.date,context.employees,context.holidays,context.overrides);
+  const schedule=context.schedule||computeSchedule(options.date,context.employees,context.holidays,context.overrides,context.bookings);
   const duration=parseInt(options.duration,10)||serviceDuration(options.serviceIds,settings);
   if(!duration)return{slots:[],schedule,duration,settings};
   const employees=migrateEmployees(context.employees); const byName={};employees.forEach(e=>byName[e.name]=e);
@@ -1214,6 +1309,7 @@ function resolveReminderBookings(items, context){
           else {
             shop = a.shop;
             if(a.onLeave) warnings.push('⚠️ 師傅 '+b.staffName+' 嗰日放假');
+            if(a.start && b.start && timeToMinutes(a.start) > timeToMinutes(b.start)) warnings.push('⚠️ 預約 '+b.start+' 早過師傅排班上班時間 '+a.start+'（'+a.shop+'）：自動排班會調整至預約前，微調日子要一鍵修正/確認');
             if(emp.role==='學徒') warnings.push('⚠️ 指定嘅係學徒，唔可以獨立接預約');
           }
         }
@@ -1277,6 +1373,6 @@ global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,D
  hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
  confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
  SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport,
- mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup};
+ mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);
