@@ -8,7 +8,7 @@
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.4.6"></script>
+    <script src="shared-test.js?v=12.4.7"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -68,14 +68,14 @@
       });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.6 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.7 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.6-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.7-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -115,7 +115,7 @@
       </details>
       <details class="mt-4 border rounded-2xl p-4 bg-amber-50">
         <summary class="font-extrabold text-pink-900 cursor-pointer">📥 匯入提醒事項預約（Apple Reminders）</summary>
-        <p class="text-xs text-gray-600 mt-3">揀匯入 JSON 檔（或貼上內容）→ 睇預覽（日期／顧客／電話頭5位／服務／師傅／推算分店／警告）→ 確認先寫入測試區。指定師傅跟嗰日排班分店；無指定師傅係「待安排」預設 G38A，之後可撳「安排師傅」。重複匯入會自動跳過。建議先喺排班頁匯入正式版資料，推算分店先準。</p>
+        <p class="text-xs text-gray-600 mt-3">揀匯入 JSON 檔（或貼上內容）→ 睇預覽（日期／顧客／電話頭5位／服務／師傅／推算分店／警告）→ 確認先寫入測試區。指定師傅預約店預設跟佢基地店（之後可改，師傅跨店走動正常）；無指定師傅係「待安排」預設 G38A，之後可撳「安排師傅」。重複匯入會自動跳過。建議先喺排班頁匯入正式版資料，推算分店先準。</p>
         <div class="flex flex-col md:flex-row gap-3 mt-3">
           <input id="reminders-import-file" type="file" accept=".json,application/json" class="border rounded-xl p-3 bg-white flex-1">
           <button class="bg-amber-600 text-white font-bold px-5 py-3 rounded-xl" onclick="previewRemindersImport()">👀 預覽匯入</button>
@@ -623,6 +623,7 @@
             else if (action === 'cancel-integrated') cancelIntegratedBooking(btn.getAttribute('data-key'));
             else if (action === 'reschedule') rescheduleBooking(btn.getAttribute('data-key'));
             else if (action === 'assign-staff') assignBookingStaff(btn.getAttribute('data-key'));
+            else if (action === 'confirm-simultaneous') confirmSimultaneous(btn.getAttribute('data-key'));
             else if (action === 'crm-copy') copyCrmPhone(btn.getAttribute('data-phone'));
             else if (action === 'crm-edit') openCRMModal(btn.getAttribute('data-phone'));
             else if (action === 'delete-row') { var tr = btn.closest('tr'); if (tr) { tr.remove(); dirty.staff = true; } }
@@ -795,8 +796,7 @@
                     html += '<tr class="border-b"><td class="time-col p-1 text-[11px] border">' + esc(slotTime) + '</td>';
                     cols.forEach(c => {
                         const b = dayBookings.find(x => x.staffName === c.name &&
-                            (c.shop === '未排班' || !x.shop || x.shop === c.shop) &&
-                            timeToMins(x.start) < slotMins + 15 && slotMins < timeToMins(x.end));
+                            timeToMins(x.start) < slotMins + 15 && slotMins < timeToMins(x.end)); // V12.4.7 跨店預約照顯示喺師傅欄
                         if (!b) { html += '<td class="p-1 border text-center hover:bg-gray-50"></td>'; return; }
                         const startMins = timeToMins(b.start);
                         const showText = slotMins === Math.max(9 * 60, Math.floor(startMins / 15) * 15);
@@ -808,6 +808,7 @@
                             ? '<span class="bg-amber-100 text-amber-700 border border-amber-200 px-1 py-0.5 rounded text-[9px] mr-1">⏳ 預留中</span>'
                             : '<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 px-1 py-0.5 rounded text-[9px] mr-1">✅ 已確認</span>';
                         if (!b.shop) badges += '<span class="bg-amber-50 text-amber-700 px-1 rounded text-[9px] mr-1 border border-amber-200">⚠️ 無分店</span>';
+                        else if (b.shop !== c.shop) badges += '<span class="bg-sky-50 text-sky-700 px-1 rounded text-[9px] mr-1 border border-sky-200">🚶 去 ' + esc(b.shop) + ' 做</span>';
                         const rem = String(b.remarks || '');
                         if (rem.includes('趕時間')) badges += '<span class="bg-orange-50 text-orange-600 px-1 rounded text-[9px] mr-1 border border-orange-100">⚡ 趕</span>';
                         if (rem.includes('免拆甲')) badges += '<span class="bg-sky-50 text-sky-600 px-1 rounded text-[9px] mr-1 border border-sky-100">🚫 免</span>';
@@ -1471,6 +1472,11 @@
             C.ALL_SHOPS.forEach(shop => { groups[shop] = []; });
             groups.unknown = [];
             shown.forEach(b => { if (groups[b.shop]) groups[b.shop].push(b); else groups.unknown.push(b); });
+            const overlapKeys = new Set();
+            active.forEach(x => { if (C.customerOverlapWarnings && C.customerOverlapWarnings(active.filter(y => y.date === x.date), x.date).length &&
+                active.some(y => y !== x && y.date === x.date && y.customer && y.customer === x.customer && y.staffName !== x.staffName &&
+                    C.timeToMinutes(y.start) < C.timeToMinutes(x.end) && C.timeToMinutes(x.start) < C.timeToMinutes(y.end) &&
+                    !(C.isSimultaneousBooking && (C.isSimultaneousBooking(x) || C.isSimultaneousBooking(y))))) overlapKeys.add(bookingKey(x)); });
             const itemHtml = b =>
                 '<div class="border-b py-2 text-sm">' +
                 (searching || !b.shop ? '<span class="font-bold text-gray-500">' + esc(b.date) + '</span> ' : '') +
@@ -1481,6 +1487,8 @@
                 (b.statusNormalized === 'held' ? '⏳ 預留中' : '✅ 已確認') + '</span>' +
                 '<div class="flex gap-2 mt-2">' +
                 ((b.unassigned || b.staffName === '待安排') ? '<button class="bg-amber-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="assign-staff" data-key="' + esc(bookingKey(b)) + '">安排師傅</button>' : '') +
+                (overlapKeys.has(bookingKey(b)) ? '<button class="bg-teal-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="confirm-simultaneous" data-key="' + esc(bookingKey(b)) + '">🤝 確認同時做</button>' : '') +
+                ((C.isSimultaneousBooking && C.isSimultaneousBooking(b)) ? '<span class="text-xs font-bold text-teal-700 px-2 py-2">🤝 同時進行</span>' : '') +
                 '<button class="bg-blue-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="reschedule" data-key="' + esc(bookingKey(b)) + '">改期</button>' +
                 '<button class="bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg" data-action="cancel-integrated" data-key="' + esc(bookingKey(b)) + '">取消</button>' +
                 '</div></div>';
@@ -1499,6 +1507,26 @@
             document.getElementById('integrated-board').innerHTML = board;
         }
         function findIntegratedBooking(key) { return findBookingByKey(key); }
+        async function confirmSimultaneous(key) {
+            if (!requireManager('確認同時做')) return;
+            var b = findIntegratedBooking(key);
+            if (!b) { alert('搵唔到呢筆預約，請重新整理。'); return; }
+            if (!confirm('確認客人要求同時做？\n' + b.customer + ' ' + b.date + ' ' + b.start + ' 同另一項服務同時進行，警告會清除。')) return;
+            try {
+                var all = C.flattenBookings(bookingsData || {}, b.monthKey).filter(function (x) {
+                    return x.date === b.date && C.isActiveBooking(x) && x.customer && x.customer === b.customer &&
+                        C.timeToMinutes(x.start) < C.timeToMinutes(b.end) && C.timeToMinutes(b.start) < C.timeToMinutes(x.end);
+                });
+                if (!all.some(function (x) { return bookingKey(x) === bookingKey(b); })) all.push(b);
+                for (var i = 0; i < all.length; i++) {
+                    var x = all[i];
+                    await withTimeout(dbRef('bookings/' + x.monthKey + '/' + x.staffName + '/' + x.dayKey + '/' + x.id)
+                        .update({ simultaneous: true, remarks: ((x.remarks || '') + '；同時進行（管理員確認）').replace(/^；/, '') }), 10000, '確認同時做');
+                }
+                showToast('已確認同時做，警告清除');
+                loadEverything();
+            } catch (err) { alert('確認同時做失敗：' + errText(err)); }
+        }
         async function cancelIntegratedBooking(key) {
             if (!requireManager('取消預約')) return;
             const b = findIntegratedBooking(key);
@@ -1691,8 +1719,8 @@
                     excludeId: { id: b.id, staffName: b.staffName, dayKey: b.dayKey, monthKey: b.monthKey }
                 }).filter(function (r) { return r.recommended; }).slice(0, 5);
                 var recText = recs.length ? '\n推薦（合技能、當值、無撞期，按最得閒）：' +
-                    recs.map(function (r) { return r.name + (r.role === '學徒' ? '（學徒・手動）' : '') + '@' + r.shop; }).join('、') : '\n⚠️ 暫時無合技能又得閒嘅推薦人選，請睇分店/時間/技能。';
-                staff = prompt('安排邊位師傅？（分店會跟師傅嗰日當值分店）' + recText, recs.length ? recs[0].name : '');
+                    recs.map(function (r) { return r.name + (r.role === '學徒' ? '（學徒・手動）' : '') + '（基地 ' + r.baseShop + '）'; }).join('、') : '\n⚠️ 暫時無合技能又得閒嘅推薦人選，請睇時間/技能/移動間隔。';
+                staff = prompt('安排邊位師傅？（服務店維持 ' + (b.shop || 'G38A') + '，師傅會由基地店行過去；推薦優先基地喺服務店）' + recText, recs.length ? recs[0].name : '');
                 if (!staff || !staff.trim()) return;
                 staff = staff.trim();
                 var ctx = ctx0;
@@ -1707,7 +1735,7 @@
                 }
                 if (!a) { alert('師傅 ' + staff + ' 嗰日無排班（可能放假），未安排。'); return; }
                 if (a.onLeave && leaveSt !== 'booking_only') { alert('師傅 ' + staff + ' 嗰日放假，未安排。'); return; }
-                var cand = { shop: a.shop, staffName: staff, date: b.date, start: b.start, duration: b.duration,
+                var cand = { shop: b.shop || a.shop, staffName: staff, date: b.date, start: b.start, duration: b.duration,
                     serviceIds: b.serviceIds || [], item: b.item, serviceType: b.serviceType, customer: b.customer,
                     phone: b.phone, remarks: b.remarks, source: b.source || 'reminders-import', status: 'confirmed',
                     sourceKey: b.sourceKey || '', deposit: b.deposit || 0, originalTitle: b.originalTitle || '', allowPast: true,
@@ -1730,9 +1758,9 @@
                     await withTimeout(dbRef('bookings/' + res.monthKey + '/' + staff + '/' + res.dayKey + '/' + res.id).update({ phone: normalizePhone(b.phone), phoneFirst5: normalizePhone(b.phone), phoneLast4: normalizePhone(b.phone) }), 10000, '補電話');
                     await withTimeout(C.updateBookingStatus(database, b, 'cancelled', { holdExpiresAt: null, assignedTo: res.id }), 10000, '取消待安排');
                 } catch (e2) {
-                    alert('⚠️ 已安排 ' + staff + '（' + a.shop + '），但清理舊待安排紀錄失敗：' + errText(e2) + '。請喺看板手動取消舊嗰筆「待安排」。');
+                    alert('⚠️ 已安排 ' + staff + '（服務店 ' + cand.shop + '，基地 ' + a.shop + '），但清理舊待安排紀錄失敗：' + errText(e2) + '。請喺看板手動取消舊嗰筆「待安排」。');
                 }
-                showToast('已安排 ' + staff + '（' + a.shop + '）');
+                showToast('已安排 ' + staff + '（服務店 ' + cand.shop + '，基地 ' + a.shop + '）');
                 loadEverything();
             } catch (err) { alert('安排師傅失敗：' + errText(err)); }
         }
@@ -1855,6 +1883,7 @@
             form.innerHTML = C.ALL_SHOPS.map(sh => field('seats-' + sh, sh + ' 座位（0=暫停該店預約）', s.seats[sh], 'number', 0)).join('') +
                 field('open', '營業開始', s.openTime, 'time') + field('close', '營業結束', s.closeTime, 'time') +
                 field('buffer', '緩衝分鐘', s.bufferMinutes, 'number', 0) +
+                field('travel', '店間移動時間（分鐘）', s.travelMinutes, 'number', 0) +
                 field('lead', '最少提前分鐘', s.leadMinutes, 'number', 0) +
                 field('advance', '最遠預約日數', s.advanceDays, 'number', 0) +
                 field('workhours', '收工＝返工＋小時', s.workHours, 'number', 1) +
@@ -1886,6 +1915,7 @@
             const rawSettings = {
                 seats, openTime, closeTime,
                 bufferMinutes: intField('set-buffer', '緩衝分鐘', 0, 240),
+                travelMinutes: intField('set-travel', '店間移動時間', 0, 240),
                 leadMinutes: intField('set-lead', '最少提前分鐘', 0, 10080),
                 advanceDays: intField('set-advance', '最遠預約日數', 0, 365),
                 workHours: intField('set-workhours', '收工小時', 1, 24),
@@ -1905,7 +1935,7 @@
             C.ALL_SHOPS.forEach(sh => {
                 if (merged.seats[sh] !== rawSettings.seats[sh]) corrections.push(sh + ' 座位：你填 ' + rawSettings.seats[sh] + '，實際儲存 ' + merged.seats[sh]);
             });
-            [['bufferMinutes', '緩衝分鐘'], ['leadMinutes', '最少提前分鐘'], ['advanceDays', '最遠預約日數'],
+            [['bufferMinutes', '緩衝分鐘'], ['travelMinutes', '店間移動時間'], ['leadMinutes', '最少提前分鐘'], ['advanceDays', '最遠預約日數'],
              ['workHours', '收工小時'], ['holdMinutes', '預留分鐘'], ['slotIntervalMinutes', '時段間隔分鐘']].forEach(([k, label]) => {
                 if (merged[k] !== rawSettings[k]) corrections.push(label + '：你填 ' + rawSettings[k] + '，實際儲存 ' + merged[k]);
             });

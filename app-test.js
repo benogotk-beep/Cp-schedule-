@@ -1,5 +1,5 @@
 /**
-* 🔮 分店智能排班系統 V12.4.6-三店測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 分店智能排班系統 V12.4.7-三店測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "分店智能排班系統 V12.4.6-三店測試版",
+webTitle: "分店智能排班系統 V12.4.7-三店測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -47,7 +47,7 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.6-三店測試版";
+const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.7-三店測試版";
 const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
@@ -1269,9 +1269,9 @@ function bookingConstraintsForDay(bookingsInput, dateStr) {
     return map;
 }
 function bookingConstraintPenalty(emp, shop, con) {
+    // V12.4.7 基地店唔使等於服務店（同商場自由走動），只守上班時間約束
     if (!con) return 0;
     let penalty = 0;
-    if (con.shops.length === 1 && shop !== con.shops[0]) penalty += 50000000;
     if (con.firstStart && !parseEmployeeTimes(emp).some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) penalty += 20000000;
     return penalty;
 }
@@ -1290,11 +1290,10 @@ function bookingConflictWarningsForDay(report, dayNumber) {
     Object.values(cons).forEach(con => {
         const emp = (window.state.employees || []).find(e => normalizeName(e.name) === con.name);
         const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
-        if (con.shops.length > 1 && leaveStatus !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!emp) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         con.bookings.forEach(b=>{ if(window.CPShared&&window.CPShared.skillAssignmentWarnings) window.CPShared.skillAssignmentWarnings(emp,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)); });
         if (leaveStatus === 'booking_only') {
-            if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
+            // 跨店走動正常，移動間隔由 shared 統一查（下面）
             if (slotByName[con.name]) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但手動微調派咗佢入常規排班（${slotByName[con.name].shop}），請移走或改返普通返工。`);
             return;
         }
@@ -1309,10 +1308,12 @@ function bookingConflictWarningsForDay(report, dayNumber) {
             return;
         }
         con.bookings.forEach(b => {
-            if (b.shop && slot.shop !== b.shop) warnings.push(`⚠️ 預約衝突：${con.name} ${b.start} 預約喺 ${b.shop}，但排班去 ${slot.shop}，請修正微調或改預約。`);
+            // 基地≠服務店正常，唔警告
             if (slot.start && timeToMinutes(slot.start) > timeToMinutes(b.start)) warnings.push(`⚠️ 預約衝突：${con.name} ${b.start} 有預約（${b.shop||slot.shop}），但排班 ${slot.start} 先返工，客人到咗師傅未到；請將上班時間改早至 ${b.start} 或之前（登記時間內），或撳一鍵修正。`);
         });
     });
+    if(window.CPShared&&window.CPShared.movementGapWarnings)window.CPShared.movementGapWarnings(window.state.bookings||[],currentDateStr(dayNumber),window.state.bookingSettings).forEach(w=>warnings.push(w));
+    if(window.CPShared&&window.CPShared.customerOverlapWarnings)window.CPShared.customerOverlapWarnings(window.state.bookings||[],currentDateStr(dayNumber)).forEach(w=>warnings.push(w));
     return warnings;
 }
 
@@ -1503,11 +1504,10 @@ function calculateDayScheduleUncached(dayNumber, holidaysOverride) {
     Object.values(constraints).forEach(con => {
         const empAll = (window.state.employees || []).find(e => normalizeName(e.name) === con.name);
         const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
-        if (con.shops.length > 1 && leaveStatus !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!empAll) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         con.bookings.forEach(b=>{ if(window.CPShared&&window.CPShared.skillAssignmentWarnings) window.CPShared.skillAssignmentWarnings(empAll,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)); });
         if (leaveStatus === 'booking_only') {
-            if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
+            // 跨店走動正常，移動間隔由 shared 統一查（下面）
             return;
         }
         if (leaveStatus === 'leave') warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅，或改做「放假只做預約」。`);
@@ -1515,10 +1515,10 @@ function calculateDayScheduleUncached(dayNumber, holidaysOverride) {
         if (times.length && !times.some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) {
             warnings.push(`⚠️ ${con.name} 最早登記上班時間 ${times.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0]}，遲過 ${con.firstStart} 預約，排班無法配合，請改預約時間或補登記時間。`);
         }
-        if (assignment[con.name] && con.shops.length === 1 && assignment[con.name] !== con.shops[0]) {
-            warnings.push(`⚠️ 預約衝突：${con.name} ${con.firstStart} 預約喺 ${con.shops[0]}，但排班去 ${assignment[con.name]}（可去店舖/人手限制下無法配合），請管理員處理。`);
-        }
     });
+
+    if(window.CPShared&&window.CPShared.movementGapWarnings)window.CPShared.movementGapWarnings(window.state.bookings||[],currentDateStr(dayNumber),window.state.bookingSettings).forEach(w=>warnings.push(w));
+    if(window.CPShared&&window.CPShared.customerOverlapWarnings)window.CPShared.customerOverlapWarnings(window.state.bookings||[],currentDateStr(dayNumber)).forEach(w=>warnings.push(w));
 
     // --- 學徒分配：常規 G2、G38A 各 1；多出嘅分去 G2/G38A；F79A 只喺唯一可去店時先派 ---
     const apprenticeCounts = { F79A: 0, G2: 0, G38A: 0 };
@@ -1756,11 +1756,11 @@ function bookingConflictHtml() {
     if (!conflicts.length) return '';
     let html = '<div style="margin-top:8px;color:#9b1c1c;font-weight:bold">' + conflicts.map(escapeHtml).join('<br>') + '</div>';
     if (hasOverride) {
-        html += '<button type="button" onclick="fixBookingConflictsInOverride()" style="margin-top:8px;padding:10px 14px;border-radius:10px;border:0;background:#9d174d;color:#fff;font-weight:900;cursor:pointer">🛠️ 一鍵修正微調（跟預約分店/時間）</button>';
+        html += '<button type="button" onclick="fixBookingConflictsInOverride()" style="margin-top:8px;padding:10px 14px;border-radius:10px;border:0;background:#9d174d;color:#fff;font-weight:900;cursor:pointer">🛠️ 一鍵修正微調（上班時間配合預約）</button>';
     }
     return html;
 }
-// 一鍵修正：保留微調其他安排，只將有指定預約嘅師傅搬去預約分店、
+// 一鍵修正：保留微調其他安排同基地店（跨店走動正常），只將
 // 上班時間改到唔遲過第一個預約嘅最高優先登記時間。管理員撳先執行，唔靜靜改。
 function fixBookingConflictsInOverride() {
     if (!requireManager('一鍵修正預約衝突')) return;
@@ -1770,7 +1770,7 @@ function fixBookingConflictsInOverride() {
     const report = migrateDayOverride(JSON.parse(JSON.stringify(window.state.overrides[dayKey])));
     const cons = bookingConstraintsForDay(window.state.bookings || [], currentDateStr(window.state.currentDay));
     Object.values(cons).forEach(con => {
-        if (con.shops.length !== 1) return;
+        // V12.4.7 只修正上班時間，基地店唔使搬去服務店
         if (isLeaveDay(normalizeHolidays(window.state.holidays)[con.name], window.state.currentDay)) return; // 放假/只做預約唔拉入常規名單
         const emp = (window.state.employees || []).find(e => normalizeName(e.name) === con.name);
         if (!emp) return;
@@ -1781,14 +1781,11 @@ function fixBookingConflictsInOverride() {
         ALL_SHOPS.forEach(shop => (report[shop] || []).forEach(slot => {
             if (normalizeName(slot.name) === con.name && !found) found = { shop, slot };
         }));
-        if (found && found.shop !== con.shops[0]) {
-            found.slot.name = ''; found.slot.time = '';
-            found = null;
-        }
         if (!found) {
-            const empty = (report[con.shops[0]] || []).find(slot => !normalizeName(slot.name));
-            if (empty) { empty.name = con.name; found = { shop: con.shops[0], slot: empty }; }
-            else { const slot = { name: con.name, time: '' }; report[con.shops[0]].push(slot); found = { shop: con.shops[0], slot }; }
+            const baseShop = eligibleShops(emp)[0] || 'G2';
+            const empty = (report[baseShop] || []).find(slot => !normalizeName(slot.name));
+            if (empty) { empty.name = con.name; found = { shop: baseShop, slot: empty }; }
+            else { const slot = { name: con.name, time: '' }; report[baseShop].push(slot); found = { shop: baseShop, slot }; }
         }
         found.slot.time = `${shiftCategoryOf(chosen)} (${chosen})`;
     });
@@ -2826,7 +2823,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.6-三店測試版',
+        backupVersion: 'V12.4.7-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,

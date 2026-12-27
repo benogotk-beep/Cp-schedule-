@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.6-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.7-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -21,6 +21,7 @@ const DEFAULT_BOOKING_SETTINGS = {
   seats: { F79A: 3, G2: 6, G38A: 6 },       // 假設：座位 = 常規師傅數
   openTime: '10:00', closeTime: '22:00',    // 假設：營業時間待確認
   bufferMinutes: 10,                        // 每個預約後清潔/交接緩衝
+  travelMinutes: 10,                        // V12.4.7 店間移動時間：同商場三店，師傅自由走動，唔同店連續預約要留呢個間隔（可喺後台改）
   slotIntervalMinutes: 15,
   leadMinutes: 60,                          // 最少提前預約
   advanceDays: 30,                          // 最遠可預約日數
@@ -50,7 +51,7 @@ const DEFAULT_SERVICES = [
   {id:'brow_1',group:'紋繡',category:'brows',zh:'半永久韓式霧眉/絲霧眉',en:'Semi-Permanent Korean Powder Brows',duration:120},
   {id:'brow_2',group:'紋繡',category:'brows',zh:'半永久美瞳線/隱形眼線',en:'Semi-Permanent Eyeliner',duration:90}
 ];
-// V12.4.6 員工技能（Chan 2026-12-27，暫不細分）：
+// V12.4.7 員工技能（Chan 2026-12-27，暫不細分）：
 // 指甲所有人可以做，但系統自動指派只派師傅，學徒只能管理員手動指派；
 // 眼睫毛只限 AMY、慧嫻、妙妙、阿平；紋眉只限文君、慧嫻。
 // 「慧欄」名單無此人，推測係慧嫻。未映射/未知服務保守當指甲類。
@@ -457,17 +458,65 @@ function bookingConstraintsForDay(bookingsInput, dateStr) {
         if (shop && !con.shops.includes(shop)) con.shops.push(shop);
         if (timeToMinutes(start) < timeToMinutes(con.firstStart)) con.firstStart = start;
         const endT = extractTime(b.end) || minsToTime(timeToMinutes(start) + (parseInt(b.duration,10) || 60));
-        con.bookings.push({ start, end: endT, shop, serviceIds:b.serviceIds||[], assignmentMode:b.assignmentMode||'' });
+        con.bookings.push({ start, end: endT, shop, serviceIds:b.serviceIds||[], assignmentMode:b.assignmentMode||'', customer:scrubLongDigits(b.customer||b.customerName||''), phone:normalizePhone(b.phone), staffName:name });
     });
     Object.values(map).forEach(con => con.bookings.sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start)));
     return map;
 }
 function bookingConstraintPenalty(emp, shop, con) {
+    // V12.4.7 員工自由走動：基地店唔使等於預約服務店，唔再罰分；
+    // 只保留「上班唔遲過第一個預約」約束。
     if (!con) return 0;
     let penalty = 0;
-    if (con.shops.length === 1 && shop !== con.shops[0]) penalty += 50000000;
     if (con.firstStart && !parseEmployeeTimes(emp).some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) penalty += 20000000;
     return penalty;
+}
+// V12.4.7 店間移動：同一師傅唔同店連續預約，間隔要 >= travelMinutes（同店用 buffer）。
+function movementGapWarnings(bookingsInput, dateStr, settings){
+    const st=mergeSettings(settings); const cons=bookingConstraintsForDay(bookingsInput,dateStr); const out=[];
+    Object.values(cons).forEach(con=>{
+        const list=con.bookings.slice().sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start));
+        for(let i=1;i<list.length;i++){
+            const prev=list[i-1], cur=list[i];
+            if(prev.shop&&cur.shop&&prev.shop!==cur.shop){
+                const gap=timeToMinutes(cur.start)-timeToMinutes(prev.end||prev.start);
+                if(gap<st.travelMinutes)out.push(`⚠️ 店間移動時間不足：${con.name} ${prev.start}–${prev.end} 喺 ${prev.shop}，${cur.start} 又要去 ${cur.shop}，中間只有 ${Math.max(gap,0)} 分鐘（需要最少 ${st.travelMinutes} 分鐘移動），請改時間。`);
+            }
+        }
+    });
+    return out;
+}
+// V12.4.7 同一客人同時兩項服務：理論上可以（例手甲+睫毛兩位師傅同時做），
+// 但一般唔會咁安排；客人要求同時做會特別注明。注明/已確認 -> 唔警告，標「同時進行」；
+// 無注明 -> 軟警告待確認（唔係硬衝突），建議順序做，管理員可一撳確認同時做。
+const SIMULTANEOUS_RE=/同時做|同時進行|同時(?![間時])|一齊做|一齊|同步做|simultaneous/i;
+function isSimultaneousBooking(b){
+    if(!b)return false;
+    if(b.simultaneous||b.simultaneousConfirmed)return true;
+    return SIMULTANEOUS_RE.test([b.remarks,b.originalTitle,b.item,b.customer].filter(Boolean).join(' '));
+}
+function customerOverlapWarnings(bookingsInput, dateStr){
+    const list=(Array.isArray(bookingsInput)?bookingsInput:flattenBookings(bookingsInput||{},String(dateStr||'').slice(0,7)))
+        .filter(b=>b&&b.date===dateStr&&isActiveBooking(b)&&normalizeName(b.staffName)&&normalizeName(b.staffName)!=='待安排'&&!b.unassigned&&extractTime(b.start));
+    const out=[]; const seen=new Set();
+    for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+        const a=list[i],b=list[j];
+        if(normalizeName(a.staffName)===normalizeName(b.staffName))continue;
+        const samePhone=normalizePhone(a.phone)&&normalizePhone(a.phone)===normalizePhone(b.phone);
+        const custA=scrubLongDigits(a.customer||'').trim(), custB=scrubLongDigits(b.customer||'').trim();
+        const sameCust=custA&&custA===custB;
+        if(!samePhone&&!sameCust)continue;
+        if(isSimultaneousBooking(a)||isSimultaneousBooking(b))continue; // 已注明同時做
+        const aS=timeToMinutes(a.start),aE=extractTime(a.end)?timeToMinutes(a.end):aS+(parseInt(a.duration,10)||60);
+        const bS=timeToMinutes(b.start),bE=extractTime(b.end)?timeToMinutes(b.end):bS+(parseInt(b.duration,10)||60);
+        if(!overlaps(aS,aE,bS,bE))continue;
+        const key=[custA||normalizePhone(a.phone),a.start,b.start,normalizeName(a.staffName),normalizeName(b.staffName)].join('|');
+        if(seen.has(key))continue; seen.add(key);
+        const who=custA||('電話頭5位 '+normalizePhone(a.phone));
+        const seqStart=Math.max(aE,bE)+10;
+        out.push(`⚠️ 同一客人時間重疊待確認：${who} ${a.start}–${minsToTime(aE)}（${normalizeName(a.staffName)} @${a.shop||'未定店'}）同 ${b.start}–${minsToTime(bE)}（${normalizeName(b.staffName)} @${b.shop||'未定店'}）。同時做理論上可以但一般唔會咁安排；如客人要求同時做，請喺後台撳「確認同時做」或備註注明「同時」。否則建議順序做：第二項改去 ${minsToTime(seqStart)} 開始（連 10 分鐘移動/交接），或調轉次序。`);
+    }
+    return out;
 }
 // V12.4.5：放假只做預約員工當日嘅「只做預約」時段（第一個預約開始至最後一個預約完結）。
 // 無指定預約嗰日唔出現（當普通放假）；唔入常規名單、唔計 3:6:6 人數。
@@ -484,7 +533,7 @@ function bookingOnlyWindows(bookingsInput, holidaysInput, dateStr) {
         const end = ends.slice().sort((a,b)=>timeToMinutes(b)-timeToMinutes(a))[0];
         out.push({ name: con.name, date: dateStr, shop: con.shops.length === 1 ? con.shops[0] : '',
             shops: con.shops.slice(), start, end, bookings: con.bookings.slice(),
-            label: '只做預約 ' + start + '–' + end + (con.shops.length === 1 ? ' @' + con.shops[0] : '（分店唔同：' + con.shops.join('/') + '）') });
+            label: '只做預約 ' + start + '–' + end + '（' + con.bookings.map(b=>b.start+' @'+(b.shop||'未定店')).join('、') + '）' });
     });
     return out.sort((a,b)=>a.name.localeCompare(b.name));
 }
@@ -504,14 +553,12 @@ function bookingConflictWarnings(report, employeesInput, holidaysInput, bookings
     Object.values(cons).forEach(con => {
         const emp = byName[con.name];
         const _ls0 = p ? holidayStatusForDay(holidays[con.name], p.day) : null;
-        if (con.shops.length > 1 && _ls0 !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!emp) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         con.bookings.forEach(b=>skillAssignmentWarnings(emp,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)));
         const leaveStatus = p ? holidayStatusForDay(holidays[con.name], p.day) : null;
         if (leaveStatus === 'leave') warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅，或改做「放假只做預約」。`);
         if (leaveStatus === 'booking_only') {
-            // 放假只做預約 + 指定預約係預期情況，唔警告；只警告分店唔同/入咗常規名單
-            if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
+            // 放假只做預約 + 指定預約係預期情況；跨店走動正常，只查移動間隔（下面統一加）
             const slotBO = slotByName[con.name];
             if (slotBO) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但手動微調派咗佢入常規排班（${slotBO.shop}），請移走或改返普通返工。`);
             return;
@@ -526,10 +573,12 @@ function bookingConflictWarnings(report, employeesInput, holidaysInput, bookings
             return;
         }
         con.bookings.forEach(b => {
-            if (b.shop && slot.shop !== b.shop) warnings.push(`⚠️ 預約衝突：${con.name} ${b.start} 預約喺 ${b.shop}，但排班去 ${slot.shop}，請修正微調或改預約。`);
+            // V12.4.7 基地店≠服務店係正常走動，唔警告
             if (slot.start && timeToMinutes(slot.start) > timeToMinutes(b.start)) warnings.push(`⚠️ 預約衝突：${con.name} ${b.start} 有預約（${b.shop||slot.shop}），但排班 ${slot.start} 先返工，客人到咗師傅未到；請將上班時間改早至 ${b.start} 或之前（登記時間內），或撳一鍵修正。`);
         });
     });
+    movementGapWarnings(bookingsInput,dateStr).forEach(w=>warnings.push(w));
+    customerOverlapWarnings(bookingsInput,dateStr).forEach(w=>warnings.push(w));
     return warnings;
 }
 
@@ -689,22 +738,21 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
     Object.values(constraints).forEach(con => {
         const empAll = (employees || []).find(e => normalizeName(e.name) === con.name);
         const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
-        if (con.shops.length > 1 && leaveStatus !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!empAll) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         con.bookings.forEach(b=>skillAssignmentWarnings(empAll,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)));
         if (leaveStatus === 'booking_only') {
-            if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
-            return; // 預期情況：唔入常規名單，唔警告登記時間
+            return; // 預期情況：唔入常規名單；跨店走動正常，移動間隔下面統一查
         }
         if (leaveStatus === 'leave') warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅，或改做「放假只做預約」。`);
         const times = parseEmployeeTimes(empAll);
         if (times.length && !times.some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) {
             warnings.push(`⚠️ ${con.name} 最早登記上班時間 ${times.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0]}，遲過 ${con.firstStart} 預約，排班無法配合，請改預約時間或補登記時間。`);
         }
-        if (assignment[con.name] && con.shops.length === 1 && assignment[con.name] !== con.shops[0]) {
-            warnings.push(`⚠️ 預約衝突：${con.name} ${con.firstStart} 預約喺 ${con.shops[0]}，但排班去 ${assignment[con.name]}（可去店舖/人手限制下無法配合），請管理員處理。`);
-        }
+        // V12.4.7 基地店唔使等於服務店
     });
+
+    movementGapWarnings(bookingsInput,dateStr).forEach(w=>warnings.push(w));
+    customerOverlapWarnings(bookingsInput,dateStr).forEach(w=>warnings.push(w));
 
     // --- 學徒分配：常規 G2、G38A 各 1；多出嘅分去 G2/G38A；F79A 只喺唯一可去店時先派 ---
     const apprenticeCounts = { F79A: 0, G2: 0, G38A: 0 };
@@ -845,7 +893,7 @@ function mergeSettings(input) {
   const s = Object.assign({}, DEFAULT_BOOKING_SETTINGS, input||{});
   s.seats = Object.assign({}, DEFAULT_BOOKING_SETTINGS.seats, (input&&input.seats)||{});
   ALL_SHOPS.forEach(sh=>{ const n=parseInt(s.seats[sh],10); s.seats[sh]=isFinite(n)&&n>0?n:DEFAULT_BOOKING_SETTINGS.seats[sh]; });
-  ['bufferMinutes','leadMinutes','advanceDays'].forEach(k=>{const n=Number(s[k]); s[k]=isFinite(n)&&n>=0?n:DEFAULT_BOOKING_SETTINGS[k];});
+  ['bufferMinutes','travelMinutes','leadMinutes','advanceDays'].forEach(k=>{const n=Number(s[k]); s[k]=isFinite(n)&&n>=0?n:DEFAULT_BOOKING_SETTINGS[k];});
   {const n=Number(s.slotIntervalMinutes); s.slotIntervalMinutes=isFinite(n)?Math.max(5,n):DEFAULT_BOOKING_SETTINGS.slotIntervalMinutes;}
   {const n=Number(s.holdMinutes); s.holdMinutes=isFinite(n)?Math.max(1,n):DEFAULT_BOOKING_SETTINGS.holdMinutes;}
   const wh=Number(s.workHours); s.workHours=isFinite(wh)&&wh>0?wh:9;
@@ -985,13 +1033,10 @@ function validateCandidate(context,candidate,excludeId){
   }
   if(bookingOnly){
     if(assignmentMode==='auto')reasons.push('呢位師傅嗰日放假只做預約，系統分配唔會派佢，要指定師傅先可以預約');
-    if(emp&&shop&&!eligibleShops(emp).includes(shop))reasons.push('呢位師傅唔合資格去 '+shop+'（可去店舖：'+eligibleShops(emp).join('、')+'）');
-    const otherShop=(context.bookings||[]).find(b=>b.date===candidate.date&&normalizeName(b.staffName)===normalizeName(candidate.staffName)
-      &&isActiveBooking(b,context.now?new Date(context.now).getTime():Date.now())&&b.shop&&shop&&b.shop!==shop&&!isExcludedBooking(b,excludeId));
-    if(otherShop)reasons.push('呢位師傅嗰日放假只做預約，已有預約喺 '+otherShop.shop+'，唔可以同時去 '+shop);
+    // V12.4.7 放假只做預約都可以跨店走動，只受移動間隔限制（下面 staffClash 查）
   }else if(!assignment)reasons.push('呢位師傅嗰日無排班（可能放假或手動微調已移走）');
   else{
-    if(assignment.shop!==shop)reasons.push('呢位師傅嗰日喺 '+assignment.shop+'，唔係 '+shop);
+    // V12.4.7 基地店≠服務店正常，師傅會行過去，唔拒絕
     if(assignment.onLeave)reasons.push('呢位師傅嗰日放假');
     if(!assignment.start)reasons.push('排班未有上班時間');
   }
@@ -1021,8 +1066,19 @@ function validateCandidate(context,candidate,excludeId){
     const be=extractTime(b.end)?timeToMinutes(b.end):bs+(parseInt(b.duration,10)||60);
     return {start:bs,end:be,endBuf:be+(b.bufferMinutes||settings.bufferMinutes)};
   };
-  const staffClash=bookings.some(b=>{if(b.staffName!==normalizeName(candidate.staffName))return false;const iv=bInterval(b);return !iv||overlaps(startM,endM+buffer,iv.start,iv.endBuf);});
-  if(staffClash)reasons.push('呢位師傅呢段時間已有預約（連緩衝）');
+  let movementClash=false;
+  const staffClash=bookings.some(b=>{
+    if(b.staffName!==normalizeName(candidate.staffName))return false;
+    const iv=bInterval(b); if(!iv)return true;
+    const diffShop=!!(b.shop&&shop&&b.shop!==shop);
+    const gap=diffShop?Math.max(buffer,settings.travelMinutes):buffer;
+    const ok=(endM+gap<=iv.start)||(iv.end+gap<=startM);
+    if(!ok&&diffShop&&!overlaps(startM,endM,iv.start,iv.end))movementClash=true;
+    return !ok;
+  });
+  if(staffClash)reasons.push(movementClash
+    ? '店間移動時間不足：呢位師傅前/後一個預約喺另一間店，中間要最少 '+settings.travelMinutes+' 分鐘移動'
+    : '呢位師傅呢段時間已有預約（連緩衝）');
   // 座位：計候選時段內「同時在座」最大值（掃描線），唔係重疊總數
   const seatEvents=[]; let invalidSeat=0;
   bookings.filter(b=>!b.shop||b.shop===shop).forEach(b=>{
@@ -1037,9 +1093,17 @@ function validateCandidate(context,candidate,excludeId){
   const seatCount=maxSeat+invalidSeat;
   if(shop&&seatCount+1>settings.seats[shop])reasons.push(shop+' 座位已滿（'+settings.seats[shop]+' 位）');
   const phone=normalizePhone(candidate.phone);
-  if(phone&&bookings.some(b=>{if(normalizePhone(b.phone)!==phone)return false;const iv=bInterval(b);return !iv||overlaps(startM,endM,iv.start,iv.end);}))
-    reasons.push('呢個電話頭5位同一時間已有預約，避免重複落單');
-  return{ok:reasons.length===0,reasons,settings,schedule,assignment,shop,start,end:minsToTime(endM),duration,seatCount,leaveStatus,bookingOnly,assignmentMode,skillWarnings,skillOverrideConfirmed};
+  if(phone&&!isSimultaneousBooking(candidate)&&bookings.some(b=>{if(isSimultaneousBooking(b))return false;if(normalizePhone(b.phone)!==phone)return false;const iv=bInterval(b);return !iv||overlaps(startM,endM,iv.start,iv.end);}))
+    reasons.push('呢個電話頭5位同一時間已有預約；如客人要求同時做兩項服務，請備註注明「同時」再落單，否則改順序時間');
+  const custWarnings=[];
+  const custName=scrubLongDigits(candidate.customer||'').trim();
+  if(custName&&!candidate.allowSameCustomerOverlap&&!isSimultaneousBooking(candidate)&&bookings.some(b=>{
+      if(isSimultaneousBooking(b))return false;
+      if(normalizeName(b.staffName)===normalizeName(candidate.staffName))return false;
+      if(scrubLongDigits(b.customer||'').trim()!==custName)return false;
+      const iv=bInterval(b);return !iv||overlaps(startM,endM,iv.start,iv.end);}))
+    custWarnings.push('⚠️ 同一客人（'+custName+'）同一時間已有另一項預約待確認：同時做可以但一般唔會咁安排；如客人要求同時做請注明「同時」，否則改順序做（第二項喺第一項完結＋10分鐘後）');
+  return{ok:reasons.length===0,reasons,warnings:custWarnings,settings,schedule,assignment,baseShop:assignment?assignment.shop:(bookingOnly?'放假只做預約':''),shop,start,end:minsToTime(endM),duration,seatCount,leaveStatus,bookingOnly,assignmentMode,skillWarnings,skillOverrideConfirmed};
 }
 function findAvailableSlots(context,options){
   options=options||{}; const settings=mergeSettings(context.settings);
@@ -1053,14 +1117,14 @@ function findAvailableSlots(context,options){
   const phoneForCheck=(options.phone&&isValidHKPhone(options.phone))?normalizePhone(options.phone):'';
   const byTime={};
   const designated=!!(options.staffName&&options.staffName!=='auto');
-  const candidates=schedule.assignments.filter(a=>a.exists&&!a.onLeave&&a.start&&a.shop===options.shop&&(!options.staffName||options.staffName==='auto'||a.name===options.staffName))
+  const candidates=schedule.assignments.filter(a=>a.exists&&!a.onLeave&&a.start&&(!options.staffName||options.staffName==='auto'||a.name===options.staffName)) // V12.4.7 任何基地店師傅都可去服務店
     .map(a=>Object.assign({},a,{bookingOnly:false}));
   if(designated){
     // 指定師傅嗰日放假只做預約：營業時間內可以指定預約；系統分配（auto）唔會出現佢
     const empBO=byName[options.staffName];
     const pBO=parseDate(options.date);
     if(empBO&&pBO&&holidayStatusForDay(normalizeHolidays(context.holidays)[empBO.name],pBO.day)==='booking_only'
-      &&eligibleShops(empBO).includes(options.shop)&&!candidates.some(a=>a.name===empBO.name)){
+      &&!candidates.some(a=>a.name===empBO.name)){
       candidates.push({name:empBO.name,role:empBO.role,shop:options.shop,start:settings.openTime,exists:true,onLeave:true,leaveStatus:'booking_only',bookingOnly:true});
     }
   }
@@ -1073,12 +1137,12 @@ function findAvailableSlots(context,options){
     for(;t+duration<=latestEnd;t+=settings.slotIntervalMinutes){
       const cand={shop:options.shop,staffName:a.name,date:options.date,start:minsToTime(t),duration,serviceIds:options.serviceIds,phone:phoneForCheck,allowPast:options.allowPast,autoAssign:!designated,assignmentMode:designated?'designated':'auto'};
       const v=validateCandidate(Object.assign({},context,{schedule}),cand,options.excludeId);
-      if(v.ok){(byTime[cand.start]=byTime[cand.start]||[]).push({staffName:a.name,shop:a.shop,start:cand.start,end:v.end,load:load[a.name]||0});}
+      if(v.ok){(byTime[cand.start]=byTime[cand.start]||[]).push({staffName:a.name,shop:options.shop,baseShop:a.bookingOnly?'放假只做預約':a.shop,start:cand.start,end:v.end,load:load[a.name]||0});}
     }
    });
   const slots=Object.keys(byTime).sort().map(time=>{
-    const opts=byTime[time].sort((x,y)=>(x.load-y.load)||x.staffName.localeCompare(y.staffName));
-    return{time,end:opts[0].end,staffName:opts[0].staffName,staffOptions:opts.map(o=>o.staffName),availableStaff:opts.length};
+    const opts=byTime[time].sort((x,y)=>((x.baseShop===options.shop?0:1)-(y.baseShop===options.shop?0:1))||(x.load-y.load)||x.staffName.localeCompare(y.staffName)); // 優先基地喺服務店，其次最得閒
+    return{time,end:opts[0].end,staffName:opts[0].staffName,baseShop:opts[0].baseShop,staffOptions:opts.map(o=>o.staffName),staffDetails:opts,availableStaff:opts.length};
   });
   return{slots,schedule,duration,settings};
 }
@@ -1096,17 +1160,18 @@ function recommendBookingAssignees(context,options){
   const rows=[];
   schedule.assignments.forEach(a=>{
     const emp=byName[a.name]; if(!emp||!a.exists||a.onLeave||!a.start)return;
-    if(options.shop&&a.shop!==options.shop)return;
+    // V12.4.7 任何基地店都可派去服務店，排序優先基地相同
     const warnings=skillAssignmentWarnings(emp,options.serviceIds,settings,{assignmentMode:mode});
     const missing=missingSkillCategories(emp,options.serviceIds,settings);
-    const cand={shop:a.shop,staffName:a.name,date,start:options.start,duration,serviceIds:options.serviceIds,
+    const cand={shop:options.shop||a.shop,staffName:a.name,date,start:options.start,duration,serviceIds:options.serviceIds,
       phone:options.phone||'',allowPast:true,assignmentMode:mode,skillOverrideConfirmed:mode==='manual'};
     const v=validateCandidate(Object.assign({},context,{schedule}),cand,options.excludeId);
-    rows.push({name:a.name,role:emp.role,shop:a.shop,start:a.start,skills:employeeSkills(emp),
+    rows.push({name:a.name,role:emp.role,shop:options.shop||a.shop,baseShop:a.shop,start:a.start,skills:employeeSkills(emp),
       load:load[a.name]||0,available:v.ok,recommended:v.ok&&missing.length===0,
       warnings,reasons:v.reasons});
   });
   return rows.sort((x,y)=>(Number(y.recommended)-Number(x.recommended))||(Number(y.available)-Number(x.available))||
+    ((x.baseShop===(options.shop||x.baseShop)?0:1)-(y.baseShop===(options.shop||y.baseShop)?0:1))||
     (x.load-y.load)||x.name.localeCompare(y.name));
 }
 function summarizeBookingsByShop(bookings,date,nowMs){
@@ -1130,7 +1195,7 @@ function bookingRecord(candidate,settings){
     holdExpiresAt:candidate.holdExpiresAt||null,createdAt:candidate.createdAt||Date.now(),updatedAt:Date.now(),
     sourceKey:scrubLongDigits(candidate.sourceKey||''),deposit:parseInt(candidate.deposit,10)||0,
     unassigned:!!candidate.unassigned,originalTitle:scrubLongDigits(candidate.originalTitle||''),
-    assignmentMode:assignmentModeOf(candidate),skillOverrideConfirmed:!!candidate.skillOverrideConfirmed};
+    assignmentMode:assignmentModeOf(candidate),skillOverrideConfirmed:!!candidate.skillOverrideConfirmed,simultaneous:!!(candidate.simultaneous||isSimultaneousBooking(candidate))};
 }
 // Firebase transaction：喺同一個月份節點內再驗證先寫入，兩個客人同時搶同一位只會一個成功。
 // 限制：排班/設定係交易外讀入，交易只保證預約之間唔撞；無 Auth 時亦唔係保安邊界。
@@ -1440,7 +1505,7 @@ function parseReminderItem(item, employeesInput, settings){
   if(!parseDate(date)) warnings.push('日期唔啱');
   if(!start) warnings.push('時間唔啱');
   // 電話：5–8 位數字或 +852 全號（定金金額唔計）；取最長一組，只留頭5位（V12.4.2）
-  const titleClean = title.replace(/\d+月\d+日/g,' ').replace(/於\s*\d{1,2}:\d{2}/g,' ');
+  const titleClean = title.replace(/\d+月\d+日/g,' ').replace(/(\d{1,2}):(\d{2})(\d{5,8})/g,' $3 ').replace(/於\s*\d{1,2}:\d{2}/g,' ');
   const depositM = titleClean.match(/已收定金[^0-9]*(\d+)/);
   const deposit = depositM ? parseInt(depositM[1],10) : 0;
   const nums = (titleClean.match(/\+?852[\s-]?\d{8}|\d{5,8}/g) || [])
@@ -1477,7 +1542,7 @@ function parseReminderItem(item, employeesInput, settings){
   found.forEach(n=>{ cust = cust.split(n).join(' '); cust = cust.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),' '); });
   cust = cust.replace(/luica/gi,' ').replace(/\+?852[\s-]?\d{8}/g,' ').replace(/\d{5,8}/g,' ')
     .replace(/已收定金[^0-9]*\d+/g,' ').replace(/新年/g,' ')
-    .replace(/指甲|眼睫毛|補睫毛|眉毛|手脚|手腳|三位/g,' ')
+    .replace(/指甲|眼睫毛|補睫毛|睫毛|眉毛|手脚|手腳|三位/g,' ')
     .replace(/[，。,.、·:：;；\-—]/g,' ').replace(/\s+/g,' ').trim();
   // 已知顧客名優先保留；「英文/靈/要牢固」等屬備註唔係人名
   const noteWords = [];
@@ -1494,6 +1559,7 @@ function parseReminderItem(item, employeesInput, settings){
   const base = { date, start, customer:scrubLongDigits(cust), phone, deposit, serviceLabel,
     remarks:remarksParts.join('；'), originalTitle:scrubLongDigits(title), warnings };
   const mk = (staffName, svcIds, label, suffix, extraWarn) => Object.assign({}, base, {
+    simultaneous: SIMULTANEOUS_RE.test(title),
     staffName: staffName || UNASSIGNED_STAFF, unassigned: !staffName,
     serviceIds: svcIds, serviceLabel: label || serviceLabel,
     duration: serviceDuration(svcIds, settings) || 60,
@@ -1513,6 +1579,20 @@ function parseReminderItem(item, employeesInput, settings){
     if(footM){ const f=found.find(n=>footM[1].toLowerCase().startsWith(n.toLowerCase())); if(f && f!==handTech) footTech=f; }
     const warn=['手腳由兩位師傅同時間做（假設同時進行；如係順序做請喺後台改時間）'];
     return [mk(handTech,['h_base_1'],'手部指甲','hand',warn), mk(footTech,['f_base_1'],'腳部指甲','foot',warn)];
+  }
+  // 多位師傅各自服務（例：戴頭盔女仔如意手阿平睫毛）→ 逐位拆，服務跟名後字眼
+  if(found.length>1){
+    const svcOf=(name)=>{
+      const idx=title.toLowerCase().indexOf(name.toLowerCase());
+      const after=idx>=0?title.slice(idx+name.length,idx+name.length+4):'';
+      if(/^\s*(眼睫毛|睫毛|補睫毛)/.test(after))return{ids:['lash_1'],label:'眼睫毛'};
+      if(/^\s*(眉毛|霧眉|紋眉|眉)/.test(after))return{ids:['brow_1'],label:'眉毛'};
+      if(/^\s*腳/.test(after))return{ids:['f_base_1'],label:'腳部指甲'};
+      return{ids:['h_base_1'],label:'手部指甲'};
+    };
+    const parts=found.map((n,i)=>{const sv=svcOf(n);return mk(n,sv.ids,sv.label,'p'+(i+1),
+      SIMULTANEOUS_RE.test(title)?['原文注明同時做：兩項同時進行'] : ['同一客人多項服務同時間開始待確認：同時做可以但一般唔會咁安排；如客人要求同時做請注明「同時」，否則順序做（第二項改第一項完結＋10分鐘）']);});
+    if(new Set(parts.map(x=>x.serviceLabel)).size>1)return parts;
   }
   if(found.length===1) return [mk(found[0], serviceIds, serviceLabel, '')];
   if(found.length>1){
@@ -1534,8 +1614,8 @@ function resolveReminderBookings(items, context){
       if(b.unassigned){
         warnings.push('無指定師傅：待安排，預設 G38A');
         const cats=serviceCategories(b.serviceIds,settings);
-        if(cats.includes('lash'))warnings.push('⚠️ 眼睫毛待安排：只可派 AMY、慧嫻、妙妙、阿平（要再睇當日分店/空檔）');
-        if(cats.includes('brows'))warnings.push('⚠️ 紋眉待安排：只可派文君、慧嫻（要再睇當日分店/空檔）');
+        if(cats.includes('lash'))warnings.push('⚠️ 眼睫毛待安排：只可派 AMY、慧嫻、妙妙、阿平（任何基地店都可走去服務店，要睇空檔/移動間隔）');
+        if(cats.includes('brows'))warnings.push('⚠️ 紋眉待安排：只可派文君、慧嫻（任何基地店都可走去服務店，要睇空檔/移動間隔）');
         if(cats.includes('nail'))warnings.push('指甲待安排：系統只自動派師傅；學徒只能管理員手動指派');
       }
       else {
@@ -1559,7 +1639,7 @@ function resolveReminderBookings(items, context){
           else {
             shop = a.shop;
             if(a.onLeave) warnings.push('⚠️ 師傅 '+b.staffName+' 嗰日放假');
-            if(a.start && b.start && timeToMinutes(a.start) > timeToMinutes(b.start)) warnings.push('⚠️ 預約 '+b.start+' 早過師傅排班上班時間 '+a.start+'（'+a.shop+'）：自動排班會調整至預約前，微調日子要一鍵修正/確認');
+            if(a.start && b.start && timeToMinutes(a.start) > timeToMinutes(b.start)) warnings.push('⚠️ 預約 '+b.start+' 早過師傅排班上班時間 '+a.start+'（基地 '+a.shop+'）：自動排班會調整至預約前，微調日子要一鍵修正/確認');
             if(emp.role==='學徒') warnings.push('⚠️ 指定嘅係學徒：指甲只能管理員手動指派；紋眉文君可指定/系統派（假設待確認）');
           }
           }
@@ -1573,12 +1653,16 @@ function resolveReminderBookings(items, context){
       out.push(Object.assign({}, b, { shop, end: minsToTime(endM), warnings, duplicate }));
     });
   });
-  // 同組多師傅分店唔同要 flag
-  const groups = {};
-  out.forEach(b=>{ const g=b.sourceKey.split('#')[0]; (groups[g]=groups[g]||[]).push(b); });
-  Object.values(groups).forEach(list=>{
-    const shops = [...new Set(list.map(x=>x.shop))];
-    if(list.length>1 && shops.length>1) list.forEach(b=>b.warnings.push('⚠️ 同組預約分店唔同（'+shops.join(' / ')+'），請確認客人係咪要分開去'));
+  // V12.4.7 跨店本身正常（同商場走動），唔再警告分店唔同；
+  // 只警告同一客人時間重疊同師傅店間移動間隔不足。
+  const asBookings=out.map(b=>({date:b.date,start:b.start,end:b.end,duration:b.duration,staffName:b.staffName,
+    shop:b.shop,customer:b.customer,phone:b.phone,status:'confirmed',unassigned:b.unassigned,remarks:b.remarks,originalTitle:b.originalTitle,simultaneous:b.simultaneous}));
+  const dates=[...new Set(out.map(b=>b.date))];
+  dates.forEach(d=>{
+    customerOverlapWarnings(asBookings.concat((context.existingBookings||[]).filter(x=>x.date===d)),d)
+      .forEach(w=>out.filter(b=>b.date===d).forEach(b=>{if(!b.warnings.includes(w))b.warnings.push(w);}));
+    movementGapWarnings(asBookings.concat((context.existingBookings||[]).filter(x=>x.date===d)),d,settings)
+      .forEach(w=>out.filter(b=>b.date===d).forEach(b=>{if(!b.warnings.includes(w))b.warnings.push(w);}));
   });
   return out.sort((a,b)=>(a.date+a.start+a.staffName).localeCompare(b.date+b.start+b.staffName));
 }
@@ -1650,6 +1734,6 @@ global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,D
  hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
  confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
  SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport,
- leaveBookingConflicts,formatLeaveBookingConflicts,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
+ leaveBookingConflicts,formatLeaveBookingConflicts,movementGapWarnings,customerOverlapWarnings,isSimultaneousBooking,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);
