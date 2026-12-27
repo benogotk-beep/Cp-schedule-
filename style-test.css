@@ -1,4 +1,4 @@
-/* 分店智能排班系統 V12.4.3-三店測試版 style-test.css（由 V11.5 原樣式修改） */
+/* 分店智能排班系統 V12.4.4-三店測試版 style-test.css（由 V11.5 原樣式修改） */
 :root { --primary: #2563eb; --success: #0d9488; --danger: #dc2626; --warning: #d97706; --gray-bg: #f3f4f6; }
 body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--gray-bg); margin: 0; padding: 8px; color: #1f2937; -webkit-text-size-adjust: 100%; }
 #login-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.95); z-index: 9999; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(8px); }
@@ -107,3 +107,8 @@ select { padding: 8px; font-size: 13px; min-height: 40px; }
 .holiday-display-dot.draft-add { background: #f59e0b; color: white; }
 .holiday-display-dot.draft-remove { background: white; color: #dc2626; border: 2px dashed #dc2626; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* V12.4.5 放假只做預約：橙色「預」 */
+.holiday-btn.booking-only { background: #ffedd5 !important; color: #c2410c !important; border-color: #fdba74 !important; }
+.holiday-display-dot.booking-only { background: #ea580c; color: white; }
+.holiday-display-dot.draft-booking-only { background: #fff7ed; color: #c2410c; border: 2px dashed #ea580c; font-size: 9px; }

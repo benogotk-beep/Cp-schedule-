@@ -8,7 +8,7 @@
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.4.3"></script>
+    <script src="shared-test.js?v=12.4.5"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -68,14 +68,14 @@
       });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.3 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.5 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.3-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.5-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -763,8 +763,15 @@
             const dayBookings = C.flattenBookings(bookingsData || {}, p ? p.monthKey : queryMonthKey)
                 .filter(b => b.date === dateVal && C.isActiveBooking(b));
             // 排班表以外嘅師傅有預約都要顯示，唔好隱藏
+            const boWindows = C.bookingOnlyWindows ? C.bookingOnlyWindows(dayBookings, holidaysData, dateVal) : [];
+            const boByName = {}; boWindows.forEach(w => { boByName[w.name] = w; });
             dayBookings.forEach(b => {
-                if (!cols.some(c => c.name === b.staffName)) cols.push({ shop: '未排班', name: b.staffName, start: '', role: '' });
+                if (!cols.some(c => c.name === b.staffName)) {
+                    const w = boByName[b.staffName];
+                    cols.push(w
+                        ? { shop: (w.shop || b.shop || '') + ' 🟠只做預約', name: b.staffName, start: w.start + '–' + w.end, role: '' }
+                        : { shop: '未排班', name: b.staffName, start: '', role: '' });
+                }
             });
             let html = '<thead><tr class="bg-gray-100"><th class="time-col p-2 text-xs font-extrabold border">時間軸</th>';
             cols.forEach(c => {
@@ -1666,8 +1673,15 @@
                 var ctx = await fetchContextForDate(b.date);
                 var sched = C.computeSchedule(b.date, ctx.employees, ctx.holidays, ctx.overrides);
                 var a = sched.assignments.find(function (x) { return x.name === staff; });
+                var pA = C.parseDate(b.date);
+                var leaveSt = pA ? C.holidayStatusForDay(C.normalizeHolidays(ctx.holidays)[staff], pA.day) : null;
+                if (leaveSt === 'booking_only') {
+                    // 管理員指定派畀放假只做預約師傅：可以，分店跟預約原分店
+                    if (!confirm('師傅 ' + staff + ' 嗰日放假只做預約（照計放假）。確定派呢筆預約畀佢，佢只會喺預約時間返嚟？')) return;
+                    a = { name: staff, shop: b.shop || 'G38A', start: b.start, onLeave: true, leaveStatus: 'booking_only' };
+                }
                 if (!a) { alert('師傅 ' + staff + ' 嗰日無排班（可能放假），未安排。'); return; }
-                if (a.onLeave) { alert('師傅 ' + staff + ' 嗰日放假，未安排。'); return; }
+                if (a.onLeave && leaveSt !== 'booking_only') { alert('師傅 ' + staff + ' 嗰日放假，未安排。'); return; }
                 var cand = { shop: a.shop, staffName: staff, date: b.date, start: b.start, duration: b.duration,
                     serviceIds: b.serviceIds || [], item: b.item, serviceType: b.serviceType, customer: b.customer,
                     phone: b.phone, remarks: b.remarks, source: b.source || 'reminders-import', status: 'confirmed',

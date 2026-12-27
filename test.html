@@ -6,8 +6,8 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title id="web-title-tag">分店智能排班系統 V12.4.3-三店測試版</title>
-    <link rel="stylesheet" href="style-test.css?v=12.4.3">
+    <title id="web-title-tag">分店智能排班系統 V12.4.5-三店測試版</title>
+    <link rel="stylesheet" href="style-test.css?v=12.4.5">
     
     <!-- 🔮 1. 全域安全自鎖樣式 (解決導航鎖定與選單消失衝突) -->
     <style>
@@ -151,7 +151,7 @@
         </div>
     </div>
 
-    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.4.3 — 資料與正式版完全分開，唔會影響正式排班</div>
+    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.4.5 — 資料與正式版完全分開，唔會影響正式排班</div>
     <nav style="display:flex;gap:8px;margin-bottom:10px"><a href="test.html" aria-current="page" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a></nav>
 
     <!-- 🏷️ 標籤導航列 -->
@@ -180,7 +180,7 @@
         </div>
 
         <div class="card">
-            <div class="title" id="page-main-title">分店智能排班系統 V12.4.3-三店測試版</div>
+            <div class="title" id="page-main-title">分店智能排班系統 V12.4.5-三店測試版</div>
             <div class="date-panel">
                 <select id="schedule-year-select" class="select-yr" onchange="handleDateContextChange()"></select>
                 <select id="schedule-month-select" class="select-mo" onchange="handleDateContextChange()"></select>
@@ -203,6 +203,7 @@
     <div id="tab-my-month" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" style="margin-bottom:12px;">👤 員工個人當月排班及放假申請表</div>
+            <div style="font-size:12px;color:#64748b;margin-bottom:12px;">放假掣撳一下循環：返工 → 🏖️ 放假 → 🟠 放假只做預約（照計放假，只喺預約時間返嚟做完就走，唔入常規排班）→ 返工。改完記得撳下面儲存。</div>
             
             <div class="force-show-flex" style="flex-direction:column; gap:12px; margin-bottom:16px; background:#f8fafc; padding:14px; border-radius:12px; border:1px solid #e2e8f0;">
                 <div class="force-show-flex" style="justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; display: flex !important;">
@@ -405,8 +406,8 @@
     <div id="tab-bookings" style="display: none !important;"><div id="live-bookings-container"></div></div>
 
     <!-- 2. 原生 App.js 動態排班系統主程式載入 -->
-    <script src="shared-test.js?v=12.4.3"></script>
-    <script src="app-test.js?v=12.4.3"></script>
+    <script src="shared-test.js?v=12.4.5"></script>
+    <script src="app-test.js?v=12.4.5"></script>
 
     <!-- 3. 🔮 100% 安全與舊版設備相容 ES5 守護腳本 -->
     <script>
@@ -929,19 +930,21 @@
                         return;
                     }
 
-                    state.localHolidaysDraft[name] = (state.localHolidaysDraft[name] || []).map(Number).filter(function(d, i, a) { return d >= 1 && d <= 31 && a.indexOf(d) === i; });
-                    var idx = state.localHolidaysDraft[name].indexOf(day);
-                    var isAddingHoliday = (idx === -1);
-
-                    if (isAddingHoliday) {
+                    // V12.4.5 循環：返工 -> 放假 -> 放假只做預約 -> 返工
+                    state.localHolidaysDraft[name] = window.normalizeDayList(state.localHolidaysDraft[name]);
+                    var curStatus = window.holidayStatusForDay(state.localHolidaysDraft[name], day);
+                    var applyCycle = function() {
+                        var r = window.cycleHolidayDayStatus(state.localHolidaysDraft[name], day);
+                        state.localHolidaysDraft[name] = r.entries;
+                        if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
+                        return r.status;
+                    };
+                    if (curStatus === null) {
                         if (window.isManpowerShortageOnDay(day, name)) {
                             var modal = document.getElementById('manpower-warning-modal');
                             if (modal) modal.style.setProperty('display', 'flex', 'important');
-                            
                             window.pendingConfirmCallback = function() {
-                                state.localHolidaysDraft[name].push(day);
-                                if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
-                                // 中-4：重繪後先搵返嗰日備註欄 focus（標記由資料推導，唔會消失）
+                                applyCycle();
                                 var remarkInput = document.querySelector('.calendar-special-note-input[data-day="' + day + '"]');
                                 if (remarkInput) {
                                     remarkInput.placeholder = "⚠️ 當天人手告急，此處必須填寫請假理由！";
@@ -950,22 +953,21 @@
                                 }
                             };
                         } else {
-                            state.localHolidaysDraft[name].push(day);
-                            btn.classList.add('active');
-                            if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
+                            applyCycle();
                         }
                     } else {
-                        state.localHolidaysDraft[name].splice(idx, 1);
-                        btn.classList.remove('active');
-                        
-                        var tr2 = btn.closest('tr');
-                        var remarkInput2 = tr2 ? tr2.querySelector('.calendar-special-note-input') : null;
-                        if (remarkInput2) {
-                            remarkInput2.placeholder = "原因...";
-                            remarkInput2.style.border = '';
-                            remarkInput2.classList.remove('reason-required');
+                        var nextStatus = applyCycle();
+                        if (nextStatus === null) {
+                            var tr2 = btn.closest('tr');
+                            var remarkInput2 = tr2 ? tr2.querySelector('.calendar-special-note-input') : null;
+                            if (remarkInput2) {
+                                remarkInput2.placeholder = "原因...";
+                                remarkInput2.style.border = '';
+                                remarkInput2.classList.remove('reason-required');
+                            }
+                        } else if (typeof window.showToastMessage === 'function') {
+                            window.showToastMessage('🟠 已改做「放假只做預約」：當日照計放假，只喺預約時間返嚟做完就走。記得撳儲存。');
                         }
-                        if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
                     }
                 };
 
@@ -980,7 +982,7 @@
                     Object.keys(holidays).forEach(function(name) {
                         var emp = employees.filter(function(e) { return e && e.name === name; })[0];
                         if (!emp || emp.role === "學徒" || name === excludeName) return;
-                        if ((holidays[name] || []).map(Number).indexOf(Number(dayNum)) !== -1) offExcludingApplicant++;
+                        if ((holidays[name] || []).map(function(x){return parseInt(x,10);}).indexOf(Number(dayNum)) !== -1) offExcludingApplicant++; // 只做預約照計放假
                     });
                     // 其他待審申請（同日、其他人）一齊顯示，唔好逐張卡低估風險
                     var otherPending = 0;
@@ -1027,6 +1029,7 @@
                         if (item.day !== undefined) {
                             normalizedPendingItems.push({
                                 key: k, staffName: staffName, day: parseInt(item.day),
+                                leaveType: item.leaveType === 'booking_only' ? 'booking_only' : 'leave',
                                 reason: item.reason || '(員工未提供原因)', isNewFormat: true
                             });
                         } else {
@@ -1034,7 +1037,7 @@
                             var reasonsObj = item.reasons || {};
                             var originalHols = safeHolidays[staffName] || [];
                             
-                            var pendingDays = draftHols.filter(function(d) { return originalHols.indexOf(d) === -1; });
+                            var pendingDays = draftHols.filter(function(d) { return originalHols.map(function(x){return parseInt(x,10);}).indexOf(parseInt(d,10)) === -1; });
                             if (pendingDays.length === 0) pendingDays = draftHols;
                             
                             for (var p = 0; p < pendingDays.length; p++) {
@@ -1042,6 +1045,7 @@
                                 var rText = reasonsObj['day_' + dStr] || reasonsObj[dStr] || (safeNotes[staffName] ? safeNotes[staffName]['day_' + dStr] : '') || '(未填寫原因)';
                                 normalizedPendingItems.push({
                                     key: k, staffName: staffName, day: parseInt(dStr),
+                                    leaveType: /B$/i.test(String(dStr)) ? 'booking_only' : 'leave',
                                     reason: rText, isNewFormat: false, allDraftHols: draftHols
                                 });
                             }
@@ -1068,7 +1072,7 @@
                             '<div class="decision-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid #f1f5f9; padding-bottom:10px; flex-wrap:wrap; gap:10px;">' +
                                 '<div>' +
                                     '<span style="font-size:16px; font-weight:bold; color:#0f172a; border-left: 4px solid var(--primary); padding-left: 8px;">' + esc(name) + '</span>' +
-                                    '<span style="font-size:14px; font-weight:800; color:#1e293b; margin-left:12px; background:#f1f5f9; padding:4px 8px; border-radius:6px;">📅 申請放假：' + d + ' 號 (星期' + window.getDayOfWeekText(state.currentYear || 2026, state.currentMonth || 6, d) + ')</span>' +
+                                    '<span style="font-size:14px; font-weight:800; color:#1e293b; margin-left:12px; background:#f1f5f9; padding:4px 8px; border-radius:6px;">📅 申請' + (cItem.leaveType === 'booking_only' ? '放假（只做預約）🟠' : '放假') + '：' + d + ' 號 (星期' + window.getDayOfWeekText(state.currentYear || 2026, state.currentMonth || 6, d) + ')</span>' +
                                 '</div>' +
                                 '<div style="display:flex; gap:8px;">' +
                                     '<button class="btn" style="background:#16a34a; color:white; font-weight:bold; padding:6px 14px; border-radius:8px; font-size:12.5px; border:none; cursor:pointer;" data-approval-action="approve" data-approval-index="' + n + '">批准此天</button>' +
@@ -1136,11 +1140,30 @@
                     day = parseInt(day, 10);
                     var invalid = window.__validateApprovalTarget(staffName, day);
                     if (invalid) { window.showSafeAlert('⚠️ 申請無效', invalid, '⚠️'); return; }
+                    // V12.4.5：申請本身係「只做預約」就直接批嗰種，唔警告；
+                    // 普通放假撞指定預約就三選一（取消／照常放假／改批只做預約）
+                    var pendingItem = (state.pendingApprovals || {})[key] || {};
+                    var requestedType = pendingItem.leaveType === 'booking_only' ? 'booking_only'
+                        : ((allDraftHols || []).some(function(x){ return parseInt(x,10) === day && /B$/i.test(String(x)); }) ? 'booking_only' : 'leave');
+                    var approveAs = window.__leaveApproveAs || requestedType;
+                    if (!window.__leaveWarnBypass && approveAs === 'leave' &&
+                        window.holidayStatusForDay(state.holidays[staffName], day) !== 'leave') {
+                        var approveDate = state.currentYear + '-' + String(state.currentMonth).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+                        window.confirmLeaveBookingConflicts([{ name: staffName, date: approveDate }],
+                            { title: '⚠️ 批准放假撞指定預約', intro: staffName + ' 嗰日已經有指定預約。揀「放假只做預約」會批做只做預約（照計放假）；揀「照常放假」預約要另行安排客人：' })
+                        .then(function(res) {
+                            if (!res || res.choice === 'cancel') return;
+                            window.__leaveWarnBypass = true;
+                            window.__leaveApproveAs = res.choice === 'booking_only' ? 'booking_only' : 'leave';
+                            try { window.actionApproveSingleHoliday(key, staffName, day, isNewFormat, allDraftHols); }
+                            finally { window.__leaveWarnBypass = false; window.__leaveApproveAs = null; }
+                        });
+                        return;
+                    }
                     var monthKey = window.getActiveMonthKey();
                     var emp = (state.employees || []).filter(function(e) { return e && e.name === staffName; })[0];
-                    var currentApproved = (state.holidays[staffName] || []).map(Number).slice();
-                    var nextApproved = currentApproved.slice();
-                    if (nextApproved.indexOf(day) === -1) { nextApproved.push(day); nextApproved.sort(function(a, b) { return a - b; }); }
+                    var currentApproved = window.normalizeDayList(state.holidays[staffName]);
+                    var nextApproved = window.setHolidayDayStatus(currentApproved, day, approveAs);
                     var leaveLimit = emp.role === 'Part-time'
                         ? window.settingNum(state.settings && state.settings.maxPtLeave, 10)
                         : window.settingNum(state.settings && state.settings.maxFtLeave, 4);
@@ -1156,9 +1179,8 @@
                     state.holidays[staffName] = nextApproved;
                     // 中-7：只更新該日草稿，保留管理員其他未儲存草稿修改
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
-                    var draftDays = (state.localHolidaysDraft[staffName] || currentApproved).map(Number).slice();
-                    if (draftDays.indexOf(day) === -1) { draftDays.push(day); draftDays.sort(function(a, b) { return a - b; }); }
-                    state.localHolidaysDraft[staffName] = draftDays;
+                    state.localHolidaysDraft[staffName] = window.setHolidayDayStatus(
+                        state.localHolidaysDraft[staffName] || currentApproved, day, approveAs);
                     var holidayWrite = window.cloudWrite(window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName, 'set', nextApproved,
                         { localKey: window.DB_PREFIX + 'holidays_' + monthKey, localValue: state.holidays });
                     holidayWrite.then(function() {
@@ -1166,7 +1188,7 @@
                     }).then(function(result) {
                         window.showToastMessage(result && result.queued
                             ? '⚠️ 離線：批准已存本機排隊同步，未確認上傳雲端'
-                            : '🎉 已成功批准 ' + staffName + ' 在 ' + day + ' 號放假！');
+                            : '🎉 已成功批准 ' + staffName + ' 在 ' + day + ' 號' + (approveAs === 'booking_only' ? '放假（只做預約）🟠' : '放假') + '！');
                         window.renderPendingApprovalsBox();
                         if (typeof runScheduler === 'function') runScheduler();
                     }).catch(function(err) {
@@ -1193,9 +1215,8 @@
                     };
                     // 中-7：只喺草稿移除被拒嗰日（已批准假期唔郁），保留其他草稿
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
-                    var approved = (state.holidays[staffName] || []).map(Number);
-                    if (approved.indexOf(day) === -1 && state.localHolidaysDraft[staffName]) {
-                        state.localHolidaysDraft[staffName] = state.localHolidaysDraft[staffName].map(Number).filter(function(d) { return d !== day; });
+                    if (window.holidayStatusForDay(state.holidays[staffName], day) === null && state.localHolidaysDraft[staffName]) {
+                        state.localHolidaysDraft[staffName] = window.setHolidayDayStatus(state.localHolidaysDraft[staffName], day, null);
                     }
                     window.removePendingApprovalItem(key, day, isNewFormat, allDraftHols, monthKey)
                     .then(function(result) {
@@ -1236,13 +1257,14 @@
 
                     state.holidays = state.holidays || {};
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
-                    var normDays = function(arr) {
-                        return (arr || []).map(Number).filter(function(d, i, a) { return d >= 1 && d <= 31 && a.indexOf(d) === i; }).sort(function(a, b) { return a - b; });
-                    };
+                    var normDays = function(arr) { return window.normalizeDayList(arr); }; // 保留 "28B" 只做預約
                     var originalHols = normDays(state.holidays[staffName]);
                     var draftHols = normDays(state.localHolidaysDraft[staffName]);
-                    var removedDays = originalHols.filter(function(dy) { return draftHols.indexOf(dy) === -1; });
-                    var addedDays = draftHols.filter(function(dy) { return originalHols.indexOf(dy) === -1; });
+                    var removedDays = originalHols.map(window.holidayEntryDay)
+                        .filter(function(dy) { return window.holidayStatusForDay(draftHols, dy) === null; });
+                    // 新增放假日（普通或只做預約都計，照計放假）
+                    var addedDays = draftHols.map(window.holidayEntryDay)
+                        .filter(function(dy) { return window.holidayStatusForDay(originalHols, dy) === null; });
 
                     // 中-4：告急理由由資料推導（新增日告急+備註空），唔靠 DOM class
                     var noteByDay = {};
@@ -1273,7 +1295,7 @@
                             var isPastDay = (state.currentYear < realYearNum ||
                                              (state.currentYear === realYearNum && state.currentMonth < realMonthNum) ||
                                              (state.currentYear === realYearNum && state.currentMonth === realMonthNum && d < realDayNum));
-                            if (isPastDay && ((originalHols.indexOf(d) !== -1) !== (draftHols.indexOf(d) !== -1))) {
+                            if (isPastDay && window.holidayStatusForDay(originalHols, d) !== window.holidayStatusForDay(draftHols, d)) {
                                 historyTamperTriggered = true;
                             }
                         }
@@ -1298,6 +1320,32 @@
                         }
                     }
 
+                    // V12.4.5：新增普通放假撞指定預約先三選一；新增只做預約唔警告
+                    var addedLeaveDays = draftHols.map(window.holidayEntryDay).filter(function(dy) {
+                        return window.holidayStatusForDay(draftHols, dy) === 'leave' &&
+                               window.holidayStatusForDay(originalHols, dy) !== 'leave';
+                    });
+                    if (!window.__leaveWarnBypass && addedLeaveDays.length) {
+                        var leaveChanges = addedLeaveDays.map(function(dy) {
+                            return { name: staffName, date: state.currentYear + '-' + String(state.currentMonth).padStart(2, '0') + '-' + String(dy).padStart(2, '0') };
+                        });
+                        window.confirmLeaveBookingConflicts(leaveChanges, isManager
+                            ? { title: '⚠️ 放假日有指定預約' }
+                            : { title: '⚠️ 你申請放假嗰日有指定預約', intro: '你嗰日已經有指定預約。揀「放假只做預約」：當日照計放假，只喺預約時間返嚟做完就走；揀「照常放假」：申請按現行流程處理，預約要另行安排客人。' })
+                        .then(function(res) {
+                            if (!res || res.choice === 'cancel') return;
+                            if (res.choice === 'booking_only') {
+                                var holder = {};
+                                holder[staffName] = state.localHolidaysDraft[staffName];
+                                window.applyBookingOnlyChoice(holder, res.conflicts, monthKey);
+                                state.localHolidaysDraft[staffName] = holder[staffName];
+                            }
+                            window.__leaveWarnBypass = true;
+                            try { window.saveSpecialNotesAndHolidaysData(); }
+                            finally { window.__leaveWarnBypass = false; }
+                        });
+                        return;
+                    }
                     var snapshot = {
                         holidays: JSON.parse(JSON.stringify(state.holidays || {})),
                         draft: JSON.parse(JSON.stringify(state.localHolidaysDraft || {})),
@@ -1363,8 +1411,20 @@
                         if (window.isManpowerShortageOnDay(dy, staffName) || isAfterLockDay) pendingDays.push(dy);
                         else autoApprovedDays.push(dy);
                     });
-                    var nextApprovedHolidays = originalHols.filter(function(dy) { return removedDays.indexOf(dy) === -1; })
-                        .concat(autoApprovedDays).sort(function(a, b) { return a - b; });
+                    var nextApprovedHolidays = originalHols.filter(function(e) { return removedDays.indexOf(window.holidayEntryDay(e)) === -1; });
+                    autoApprovedDays.forEach(function(dy) {
+                        nextApprovedHolidays = window.setHolidayDayStatus(nextApprovedHolidays, dy,
+                            window.holidayStatusForDay(draftHols, dy));
+                    });
+                    // 已批准日改類型（放假<->只做預約）即時套用，唔使送審
+                    draftHols.forEach(function(e) {
+                        var dy = window.holidayEntryDay(e);
+                        if (window.holidayStatusForDay(originalHols, dy) !== null &&
+                            window.holidayStatusForDay(originalHols, dy) !== window.holidayStatusForDay(draftHols, dy)) {
+                            nextApprovedHolidays = window.setHolidayDayStatus(nextApprovedHolidays, dy,
+                                window.holidayStatusForDay(draftHols, dy));
+                        }
+                    });
                     state.holidays[staffName] = nextApprovedHolidays;
 
                     var alreadyPendingDays = {};
@@ -1379,6 +1439,7 @@
                             path: window.DB_PREFIX + 'pending_approvals/' + monthKey, op: 'push',
                             value: {
                                 name: staffName, day: pd,
+                                leaveType: window.holidayStatusForDay(draftHols, pd) === 'booking_only' ? 'booking_only' : 'leave',
                                 reason: state.notes[staffName]['day_' + pd] || '',
                                 timestamp: (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
                                     ? firebase.database.ServerValue.TIMESTAMP : Date.now()
@@ -1394,6 +1455,7 @@
                             newPendingDays.forEach(function(pd) {
                                 state.pendingApprovals['local_' + staffName + '_' + pd + '_' + Date.now()] = {
                                     name: staffName, day: pd,
+                                    leaveType: window.holidayStatusForDay(draftHols, pd) === 'booking_only' ? 'booking_only' : 'leave',
                                     reason: state.notes[staffName]['day_' + pd] || '',
                                     timestamp: Date.now()
                                 };

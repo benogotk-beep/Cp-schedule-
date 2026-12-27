@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.3-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.5-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -87,17 +87,60 @@ if (r === '學徒' || /^apprentice$/i.test(r)) return '學徒';
 if (/^part[-\s]?time$/i.test(r) || r === '兼職') return 'Part-time';
 return 'Full-time';
 }
+// V12.4.5 放假（只做預約）：holidays 每位員工係日子陣列，普通放假 = 數字（如 28），
+// 「放假只做預約」= 字串 "28B"（照計放假、唔入常規排班，只返嚟做指定預約，做完走）。
+// 舊版客戶 parseInt("28B")=28，會當普通放假顯示/計數，唔會崩潰；但舊版儲存會將 "28B"
+// 正規化做 28（變返普通放假），所以唔好用舊版改有「預」嘅月份。
+// 亦接受物件格式 {day:28, bookingOnly:true} / {day:28, type:'booking_only'}（匯入相容）。
+// 同一日同時有普通放假同只做預約時，普通放假優先（較嚴格）。
+function holidayEntryDay(entry) {
+if (entry && typeof entry === 'object') { const n = parseInt(entry.day, 10); return (n >= 1 && n <= 31) ? n : 0; }
+const n = parseInt(entry, 10);
+return (n >= 1 && n <= 31) ? n : 0;
+}
+function isBookingOnlyEntry(entry) {
+if (entry && typeof entry === 'object') return !!(entry.bookingOnly || entry.type === 'booking_only' || entry.leaveType === 'booking_only');
+return /^\d{1,2}B$/i.test(String(entry == null ? '' : entry).trim());
+}
 function normalizeDayList(days) {
 let arr = [];
 if (Array.isArray(days)) arr = days;
 else if (days && typeof days === 'object') arr = Object.values(days);
-const seen = {};
-const out = [];
+const byDay = {};
 arr.forEach(d => {
-const n = parseInt(d, 10);
-if (n >= 1 && n <= 31 && !seen[n]) { seen[n] = true; out.push(n); }
+const n = holidayEntryDay(d);
+if (!n) return;
+const bookingOnly = isBookingOnlyEntry(d);
+if (byDay[n] === undefined) byDay[n] = bookingOnly;
+else if (!bookingOnly) byDay[n] = false; // 普通放假優先
 });
-return out.sort((a, b) => a - b);
+return Object.keys(byDay).map(Number).sort((a, b) => a - b)
+.map(n => byDay[n] ? (n + 'B') : n);
+}
+// entries 可以係未正規化原始值；回傳 'leave' | 'booking_only' | null
+function holidayStatusForDay(entries, day) {
+const list = normalizeDayList(entries);
+const n = parseInt(day, 10);
+if (list.includes(n)) return 'leave';
+if (list.includes(n + 'B')) return 'booking_only';
+return null;
+}
+function isLeaveDay(entries, day) { return holidayStatusForDay(entries, day) !== null; }
+function isBookingOnlyDay(entries, day) { return holidayStatusForDay(entries, day) === 'booking_only'; }
+function holidayDays(entries) { return normalizeDayList(entries).map(holidayEntryDay); }
+// status: 'leave' | 'booking_only' | null（取消放假返工）；回傳新陣列，唔改輸入
+function setHolidayDayStatus(entries, day, status) {
+const n = parseInt(day, 10);
+const rest = normalizeDayList(entries).filter(e => holidayEntryDay(e) !== n);
+if (status === 'leave') rest.push(n);
+else if (status === 'booking_only') rest.push(n + 'B');
+return normalizeDayList(rest);
+}
+// 撳一下循環：返工 -> 放假 -> 放假只做預約 -> 返工
+function cycleHolidayDayStatus(entries, day) {
+const cur = holidayStatusForDay(entries, day);
+const next = cur === null ? 'leave' : (cur === 'leave' ? 'booking_only' : null);
+return { entries: setHolidayDayStatus(entries, day, next), status: next };
 }
 function normalizeHolidays(holidays) {
 const out = {};
@@ -298,7 +341,7 @@ function shopTimeCost(techs, shop, isSun) {
     return assignment.reduce((sum, col, row) => sum + (col >= 0 ? matrix[row][col] : 20000), 0);
 }
 
-// V12.4.3 預約感知排班：指定師傅嘅已確認/預留預約係硬約束——
+// V12.4.4 預約感知排班：指定師傅嘅已確認/預留預約係硬約束——
 // 師傅當日要去預約嗰間店、上班時間唔遲過第一個預約；待安排預約唔影響排班。
 function bookingConstraintsForDay(bookingsInput, dateStr) {
     const list = Array.isArray(bookingsInput) ? bookingsInput
@@ -315,7 +358,8 @@ function bookingConstraintsForDay(bookingsInput, dateStr) {
         const con = map[name] || (map[name] = { name, shops: [], firstStart: start, bookings: [] });
         if (shop && !con.shops.includes(shop)) con.shops.push(shop);
         if (timeToMinutes(start) < timeToMinutes(con.firstStart)) con.firstStart = start;
-        con.bookings.push({ start, shop });
+        const endT = extractTime(b.end) || minsToTime(timeToMinutes(start) + (parseInt(b.duration,10) || 60));
+        con.bookings.push({ start, end: endT, shop });
     });
     Object.values(map).forEach(con => con.bookings.sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start)));
     return map;
@@ -326,6 +370,25 @@ function bookingConstraintPenalty(emp, shop, con) {
     if (con.shops.length === 1 && shop !== con.shops[0]) penalty += 50000000;
     if (con.firstStart && !parseEmployeeTimes(emp).some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) penalty += 20000000;
     return penalty;
+}
+// V12.4.5：放假只做預約員工當日嘅「只做預約」時段（第一個預約開始至最後一個預約完結）。
+// 無指定預約嗰日唔出現（當普通放假）；唔入常規名單、唔計 3:6:6 人數。
+function bookingOnlyWindows(bookingsInput, holidaysInput, dateStr) {
+    const p = parseDate(dateStr); if (!p) return [];
+    const holidays = normalizeHolidays(holidaysInput);
+    const cons = bookingConstraintsForDay(bookingsInput, dateStr);
+    const out = [];
+    Object.values(cons).forEach(con => {
+        if (holidayStatusForDay(holidays[con.name], p.day) !== 'booking_only') return;
+        const starts = con.bookings.map(b => b.start);
+        const ends = con.bookings.map(b => b.end || b.start);
+        const start = starts.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0];
+        const end = ends.slice().sort((a,b)=>timeToMinutes(b)-timeToMinutes(a))[0];
+        out.push({ name: con.name, date: dateStr, shop: con.shops.length === 1 ? con.shops[0] : '',
+            shops: con.shops.slice(), start, end, bookings: con.bookings.slice(),
+            label: '只做預約 ' + start + '–' + end + (con.shops.length === 1 ? ' @' + con.shops[0] : '（分店唔同：' + con.shops.join('/') + '）') });
+    });
+    return out.sort((a,b)=>a.name.localeCompare(b.name));
 }
 // 檢查一份已定排班（尤其手動微調）同指定預約有無衝突，警告要具體到人/時間/店。
 function bookingConflictWarnings(report, employeesInput, holidaysInput, bookingsInput, dateStr) {
@@ -342,17 +405,26 @@ function bookingConflictWarnings(report, employeesInput, holidaysInput, bookings
     }));
     Object.values(cons).forEach(con => {
         const emp = byName[con.name];
-        if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
+        const _ls0 = p ? holidayStatusForDay(holidays[con.name], p.day) : null;
+        if (con.shops.length > 1 && _ls0 !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!emp) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         if (emp.role === '學徒') warnings.push(`⚠️ ${con.name} 係學徒但有 ${con.firstStart} 指定預約，學徒唔可以獨立接預約，請改派師傅。`);
-        if (p && (holidays[con.name] || []).includes(p.day)) warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅。`);
+        const leaveStatus = p ? holidayStatusForDay(holidays[con.name], p.day) : null;
+        if (leaveStatus === 'leave') warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅，或改做「放假只做預約」。`);
+        if (leaveStatus === 'booking_only') {
+            // 放假只做預約 + 指定預約係預期情況，唔警告；只警告分店唔同/入咗常規名單
+            if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
+            const slotBO = slotByName[con.name];
+            if (slotBO) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但手動微調派咗佢入常規排班（${slotBO.shop}），請移走或改返普通返工。`);
+            return;
+        }
         const times = parseEmployeeTimes(emp);
         if (times.length && !times.some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) {
             warnings.push(`⚠️ ${con.name} 最早登記上班時間 ${times.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0]}，遲過 ${con.firstStart} 預約，排班無法配合，請改預約時間或補登記時間。`);
         }
         const slot = slotByName[con.name];
         if (!slot) {
-            if (!(p && (holidays[con.name] || []).includes(p.day))) warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），但當日排班無此人，請還原自動排班或修正微調。`);
+            if (!leaveStatus) warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），但當日排班無此人，請還原自動排班或修正微調。`);
             return;
         }
         con.bookings.forEach(b => {
@@ -407,7 +479,7 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
         const name = normalizeName(e.name);
         if (seenNames[name]) return false; // 重複姓名只排一次
         seenNames[name] = true;
-        return !(holidays[name] || []).includes(dayNumber);
+        return !isLeaveDay(holidays[name], dayNumber); // 普通放假同放假只做預約都唔入常規排班/唔計人數
     }).map(e => Object.assign({}, e, { name: normalizeName(e.name), role: normalizeRole(e.role) }));
     const technicians = activeStaff.filter(e => e.role !== '學徒');
     const dateStr = year + '-' + String(month).padStart(2,'0') + '-' + String(dayNumber).padStart(2,'0');
@@ -518,10 +590,15 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
     // 預約約束無法完全滿足時明確警告（排班本身仍然有效，唔會空白/崩潰）
     Object.values(constraints).forEach(con => {
         const empAll = (employees || []).find(e => normalizeName(e.name) === con.name);
-        if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
+        const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
+        if (con.shops.length > 1 && leaveStatus !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!empAll) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         if (normalizeRole(empAll.role) === '學徒') warnings.push(`⚠️ ${con.name} 係學徒但有 ${con.firstStart} 指定預約，學徒唔可以獨立接預約，請改派師傅。`);
-        if ((holidays[con.name] || []).includes(dayNumber)) warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅。`);
+        if (leaveStatus === 'booking_only') {
+            if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
+            return; // 預期情況：唔入常規名單，唔警告登記時間
+        }
+        if (leaveStatus === 'leave') warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅，或改做「放假只做預約」。`);
         const times = parseEmployeeTimes(empAll);
         if (times.length && !times.some(t => timeToMinutes(t) <= timeToMinutes(con.firstStart))) {
             warnings.push(`⚠️ ${con.name} 最早登記上班時間 ${times.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0]}，遲過 ${con.firstStart} 預約，排班無法配合，請改預約時間或補登記時間。`);
@@ -593,7 +670,8 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
             G2: { mani: techCounts.G2, app: apprenticeCounts.G2 },
             G38A: { mani: techCounts.G38A, app: apprenticeCounts.G38A }
         },
-        warnings
+        warnings,
+        bookingOnly: bookingOnlyWindows(bookingsInput, holidays, dateStr)
     };
 }
 function escapeHtml(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
@@ -724,10 +802,10 @@ function computeSchedule(dateStr, employeesInput, holidaysInput, overridesInput,
     const name=normalizeName(slot&&slot.name); if(!name)return;
     const emp=byName[name]; const start=extractTime(slot.time);
     assignments.push({name,id:emp?emp.id:'',role:emp?emp.role:'',shop,start,
-      category:start?shiftCategoryOf(start):'',onLeave:!!((holidays[name]||[]).includes(p.day)),
+      category:start?shiftCategoryOf(start):'',onLeave:isLeaveDay(holidays[name],p.day),leaveStatus:holidayStatusForDay(holidays[name],p.day),
       exists:!!emp,source});
   });});
-  return {date:dateStr,monthKey:p.monthKey,dayKey:p.dayKey,source,report,assignments,warnings};
+  return {date:dateStr,monthKey:p.monthKey,dayKey:p.dayKey,source,report,assignments,warnings,bookingOnly:bookingOnlyWindows(bookingsInput,holidays,dateStr)};
 }
 function normalizeStatus(status,holdExpiresAt,nowMs){
   const raw=String(status||'').trim(); const low=raw.toLowerCase();
@@ -803,9 +881,19 @@ function validateCandidate(context,candidate,excludeId){
   const schedule=context.schedule||computeSchedule(candidate.date,context.employees,context.holidays,context.overrides,context.bookings);
   const assignment=schedule.assignments.find(a=>a.name===normalizeName(candidate.staffName));
   const emp=migrateEmployees(context.employees).find(e=>e.name===normalizeName(candidate.staffName));
+  // V12.4.5 放假只做預約：指定預約可以照接（營業時間內、同一間店），
+  // 但系統自動分配（autoAssign）永遠唔揀佢；照計放假、唔入常規人數。
+  const leaveStatus=holidayStatusForDay(normalizeHolidays(context.holidays)[normalizeName(candidate.staffName)],p.day);
+  const bookingOnly=leaveStatus==='booking_only';
   if(!emp)reasons.push('師傅唔存在');
   else if(emp.role==='學徒')reasons.push('學徒唔可以獨立接預約');
-  if(!assignment)reasons.push('呢位師傅嗰日無排班（可能放假或手動微調已移走）');
+  if(bookingOnly){
+    if(candidate.autoAssign)reasons.push('呢位師傅嗰日放假只做預約，系統分配唔會派佢，要指定師傅先可以預約');
+    if(emp&&shop&&!eligibleShops(emp).includes(shop))reasons.push('呢位師傅唔合資格去 '+shop+'（可去店舖：'+eligibleShops(emp).join('、')+'）');
+    const otherShop=(context.bookings||[]).find(b=>b.date===candidate.date&&normalizeName(b.staffName)===normalizeName(candidate.staffName)
+      &&isActiveBooking(b,context.now?new Date(context.now).getTime():Date.now())&&b.shop&&shop&&b.shop!==shop&&!isExcludedBooking(b,excludeId));
+    if(otherShop)reasons.push('呢位師傅嗰日放假只做預約，已有預約喺 '+otherShop.shop+'，唔可以同時去 '+shop);
+  }else if(!assignment)reasons.push('呢位師傅嗰日無排班（可能放假或手動微調已移走）');
   else{
     if(assignment.shop!==shop)reasons.push('呢位師傅嗰日喺 '+assignment.shop+'，唔係 '+shop);
     if(assignment.onLeave)reasons.push('呢位師傅嗰日放假');
@@ -816,7 +904,7 @@ function validateCandidate(context,candidate,excludeId){
   const openM=timeToMinutes(settings.openTime), closeM=timeToMinutes(settings.closeTime);
   if(start&&startM<openM)reasons.push('早過營業時間 '+settings.openTime);
   if(start&&endM>closeM)reasons.push('服務會過營業結束時間 '+settings.closeTime);
-  if(assignment&&assignment.start){
+  if(!bookingOnly&&assignment&&assignment.start){
     const workStart=timeToMinutes(assignment.start), workEnd=workStart+settings.workHours*60;
     if(startM<workStart)reasons.push('師傅 '+assignment.start+' 先返工');
     if(endM>workEnd)reasons.push('服務會過師傅收工時間 '+minsToTime(workEnd)+'（返工 + '+settings.workHours+' 小時假設）');
@@ -856,7 +944,7 @@ function validateCandidate(context,candidate,excludeId){
   const phone=normalizePhone(candidate.phone);
   if(phone&&bookings.some(b=>{if(normalizePhone(b.phone)!==phone)return false;const iv=bInterval(b);return !iv||overlaps(startM,endM,iv.start,iv.end);}))
     reasons.push('呢個電話頭5位同一時間已有預約，避免重複落單');
-  return{ok:reasons.length===0,reasons,settings,schedule,assignment,shop,start,end:minsToTime(endM),duration,seatCount};
+  return{ok:reasons.length===0,reasons,settings,schedule,assignment,shop,start,end:minsToTime(endM),duration,seatCount,leaveStatus,bookingOnly};
 }
 function findAvailableSlots(context,options){
   options=options||{}; const settings=mergeSettings(context.settings);
@@ -869,14 +957,26 @@ function findAvailableSlots(context,options){
     .forEach(b=>{load[b.staffName]=(load[b.staffName]||0)+(parseInt(b.duration,10)||60)+(b.bufferMinutes||settings.bufferMinutes);});
   const phoneForCheck=(options.phone&&isValidHKPhone(options.phone))?normalizePhone(options.phone):'';
   const byTime={};
-  schedule.assignments.filter(a=>a.exists&&a.role!=='學徒'&&!a.onLeave&&a.start&&a.shop===options.shop&&(!options.staffName||options.staffName==='auto'||a.name===options.staffName))
-   .forEach(a=>{
+  const designated=!!(options.staffName&&options.staffName!=='auto');
+  const candidates=schedule.assignments.filter(a=>a.exists&&a.role!=='學徒'&&!a.onLeave&&a.start&&a.shop===options.shop&&(!options.staffName||options.staffName==='auto'||a.name===options.staffName))
+    .map(a=>Object.assign({},a,{bookingOnly:false}));
+  if(designated){
+    // 指定師傅嗰日放假只做預約：營業時間內可以指定預約；系統分配（auto）唔會出現佢
+    const empBO=byName[options.staffName];
+    const pBO=parseDate(options.date);
+    if(empBO&&empBO.role!=='學徒'&&pBO&&holidayStatusForDay(normalizeHolidays(context.holidays)[empBO.name],pBO.day)==='booking_only'
+      &&eligibleShops(empBO).includes(options.shop)&&!candidates.some(a=>a.name===empBO.name)){
+      candidates.push({name:empBO.name,role:empBO.role,shop:options.shop,start:settings.openTime,exists:true,onLeave:true,leaveStatus:'booking_only',bookingOnly:true});
+    }
+  }
+  candidates.forEach(a=>{
     const emp=byName[a.name]; if(!employeeCanDo(emp,options.serviceIds,settings))return;
-    const earliest=Math.max(timeToMinutes(settings.openTime),timeToMinutes(a.start));
-    const latestEnd=Math.min(timeToMinutes(settings.closeTime),timeToMinutes(a.start)+settings.workHours*60);
+    const earliest=Math.max(timeToMinutes(settings.openTime),a.bookingOnly?timeToMinutes(settings.openTime):timeToMinutes(a.start));
+    const latestEnd=a.bookingOnly?timeToMinutes(settings.closeTime)
+      :Math.min(timeToMinutes(settings.closeTime),timeToMinutes(a.start)+settings.workHours*60);
     let t=Math.ceil(earliest/settings.slotIntervalMinutes)*settings.slotIntervalMinutes;
     for(;t+duration<=latestEnd;t+=settings.slotIntervalMinutes){
-      const cand={shop:options.shop,staffName:a.name,date:options.date,start:minsToTime(t),duration,serviceIds:options.serviceIds,phone:phoneForCheck,allowPast:options.allowPast};
+      const cand={shop:options.shop,staffName:a.name,date:options.date,start:minsToTime(t),duration,serviceIds:options.serviceIds,phone:phoneForCheck,allowPast:options.allowPast,autoAssign:!designated};
       const v=validateCandidate(Object.assign({},context,{schedule}),cand,options.excludeId);
       if(v.ok){(byTime[cand.start]=byTime[cand.start]||[]).push({staffName:a.name,shop:a.shop,start:cand.start,end:v.end,load:load[a.name]||0});}
     }
@@ -1303,6 +1403,16 @@ function resolveReminderBookings(items, context){
         const emp = employees.find(e=>e.name===b.staffName);
         if(!emp){ warnings.push('師傅「'+b.staffName+'」唔喺員工名單，暫預設 G38A，請確認'); }
         else {
+          const pB = parseDate(b.date);
+          const leaveStatus = pB ? holidayStatusForDay(normalizeHolidays(context.holidays)[b.staffName], pB.day) : null;
+          if(leaveStatus==='booking_only'){
+            // 放假只做預約：指定預約照入，唔出放假警告；分店跟當日已有指定預約，
+            // 無就跟師傅首選可去店舖（提醒文字無寫分店，要 flag 確認）
+            const sameDay=(context.existingBookings||[]).find(x=>x.date===b.date&&normalizeName(x.staffName)===b.staffName&&x.shop&&isActiveBooking(x));
+            shop = sameDay ? sameDay.shop : (eligibleShops(emp)[0] || 'G38A');
+            warnings.push('師傅 '+b.staffName+' 嗰日放假只做預約：照入指定預約，分店暫定 '+shop+(sameDay?'（跟當日已有預約）':'（跟首選可去店舖，請確認）')+'，當日照計放假');
+            if(emp.role==='學徒') warnings.push('⚠️ 指定嘅係學徒，唔可以獨立接預約');
+          } else {
           const sched = computeSchedule(b.date, employees, context.holidays||{}, context.overrides||{});
           const a = sched.assignments.find(x=>x.name===b.staffName);
           if(!a) warnings.push('師傅 '+b.staffName+' 嗰日無排班（可能放假/微調移走），暫預設 G38A，請確認');
@@ -1311,6 +1421,7 @@ function resolveReminderBookings(items, context){
             if(a.onLeave) warnings.push('⚠️ 師傅 '+b.staffName+' 嗰日放假');
             if(a.start && b.start && timeToMinutes(a.start) > timeToMinutes(b.start)) warnings.push('⚠️ 預約 '+b.start+' 早過師傅排班上班時間 '+a.start+'（'+a.shop+'）：自動排班會調整至預約前，微調日子要一鍵修正/確認');
             if(emp.role==='學徒') warnings.push('⚠️ 指定嘅係學徒，唔可以獨立接預約');
+          }
           }
         }
       }
@@ -1365,14 +1476,40 @@ function importReminderBookings(database, resolved, settings){
   return run(0);
 }
 
+// V12.4.4 放假變更預約衝突：changes=[{name,date:'YYYY-MM-DD'}]（新增放假日）
+// 只計指定師傅、已確認/未過期預留；取消/完成/待安排唔警告。電話只出頭5位。
+function leaveBookingConflicts(bookings,changes,nowMs){
+  const want=new Set((changes||[]).map(c=>normalizeName(c&&c.name)+'|'+String(c&&c.date||'')));
+  if(!want.size)return[];
+  const flat=Array.isArray(bookings)?bookings:flattenBookings(bookings||{},null,nowMs);
+  return flat.filter(b=>{
+    const name=normalizeName(b.staffName);
+    if(!name||name===UNASSIGNED_STAFF||b.unassigned)return false;
+    if(!isActiveBooking(b,nowMs))return false;
+    return want.has(name+'|'+b.date);
+  }).map(b=>({name:normalizeName(b.staffName),date:b.date,start:b.start||'',
+    customer:scrubLongDigits(b.customer||b.customerName||''),phone:normalizePhone(b.phone),
+    service:scrubLongDigits(b.item||b.serviceLabel||(Array.isArray(b.serviceIds)?b.serviceIds.join('+'):'')||''),
+    shop:b.shop||'',status:b.statusNormalized||normalizeStatus(b.status,b.holdExpiresAt,nowMs)}))
+    .sort((a,b)=>(a.date+a.start+a.name).localeCompare(b.date+b.start+b.name));
+}
+function formatLeaveBookingConflicts(conflicts,limit){
+  const list=conflicts||[]; const cap=limit||10;
+  const lines=list.slice(0,cap).map(c=>'• '+c.date+' '+c.start+' '+c.name+'：'+(c.customer||'客人')+
+    (c.phone?'（電話頭5位 '+c.phone+'）':'')+(c.service?'・'+c.service:'')+(c.shop?'・'+c.shop:'')+
+    (c.status==='held'?'（預留中）':''));
+  if(list.length>cap)lines.push('• …仲有 '+(list.length-cap)+' 筆（合共 '+list.length+' 筆）');
+  return lines.join('\n');
+}
+
 global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,DEFAULT_BOOKING_SETTINGS,DEFAULT_SERVICES,
- migrateShopName,migratePShops,eligibleShops,normalizeName,normalizeRole,normalizeHolidays,normalizeTimesString,migrateEmployees,
+ migrateShopName,migratePShops,eligibleShops,normalizeName,normalizeRole,normalizeHolidays,normalizeDayList,holidayEntryDay,isBookingOnlyEntry,holidayStatusForDay,isLeaveDay,isBookingOnlyDay,holidayDays,setHolidayDayStatus,cycleHolidayDayStatus,bookingOnlyWindows,normalizeTimesString,migrateEmployees,
  migrateDayOverride,escapeHtml,computeTechTargets,parseEmployeeTimes,timeToMinutes,minsToTime,extractTime,parseDate,formatDate,addDays,
  mergeSettings,servicesWithSettings,serviceDuration,employeeCanDo,computeSchedule,flattenBookings,normalizeStatus,isActiveBooking,
  validateCandidate,findAvailableSlots,summarizeBookingsByShop,bookingRecord,createBookingAtomic,updateBookingStatus,
  hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
  confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
  SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport,
- mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
+ leaveBookingConflicts,formatLeaveBookingConflicts,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);
