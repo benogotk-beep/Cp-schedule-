@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.7-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.8-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -1490,7 +1490,11 @@ function buildProductionImport(source, currentTestSettings, currentTestEmployees
 // 無員工名 = 待安排，預設 G38A；5–8 位數字（或 +852 全號）= 客人電話，只留頭5位（V12.4.2）；
 // 要求/喜好/定金保留喺備註。顧客資料只經匯入 JSON 入測試區，唔寫入代碼。
 const UNASSIGNED_STAFF = '待安排';
+// 師傅別名表（可擴充）：提醒文字常見同音字/串法 → 員工正名。
+// 英文別名一律當指定師傅；中文同音別名（橙橙→澄澄，Chan 2026-12-28 確認）
+// 只喺無其他指定師傅時先當師傅，避免搶走真係叫嗰個名嘅客人。
 const REMINDER_TECH_ALIASES = { luica:'Lucia', lucia:'Lucia', alice:'ALICE', cici:'Cici', tt:'TT', ruby:'RUBY', jackie:'Jackie', amy:'AMY' };
+const REMINDER_TECH_ALIASES_ZH = { '橙橙':'澄澄' };
 function reminderSourceKey(item, suffix){
   // sourceKey 會存入預約紀錄：截長數字串，完整電話唔可以經 sourceKey 入庫
   const base = scrubLongDigits(item && item.sourceKey || ((item&&item.date||'')+'-'+(item&&item.time||'')+'-'+(item&&item.title||'')));
@@ -1528,6 +1532,17 @@ function parseReminderItem(item, employeesInput, settings){
       if(alias==='luica') warnings.push('標題寫「luica」，推測係 Lucia，請確認');
     }
   });
+  const appliedZhAliases = [];
+  Object.keys(REMINDER_TECH_ALIASES_ZH).forEach(alias=>{
+    if(!title.includes(alias)) return;
+    if(found.length) return; // 已有其他指定師傅：「橙橙」當客人名字保留，唔搶
+    const canon = REMINDER_TECH_ALIASES_ZH[alias];
+    const emp = employees.find(e=>e.name===canon);
+    if(!emp) return;
+    found.push(emp.name);
+    appliedZhAliases.push(alias);
+    warnings.push('標題寫「'+alias+'」，按同音別名當指定師傅 '+canon+'（Chan 確認），唔係客人名字');
+  });
   // 服務判斷
   const isLash = /眼睫毛|睫毛/.test(title);
   const isBrow = /眉毛|霧眉|紋眉/.test(title);
@@ -1540,6 +1555,7 @@ function parseReminderItem(item, employeesInput, settings){
   // 顧客名：剔除師傅名、電話、服務字眼、定金字眼後剩低嘅文字
   let cust = titleClean;
   found.forEach(n=>{ cust = cust.split(n).join(' '); cust = cust.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),' '); });
+  appliedZhAliases.forEach(a=>{ cust = cust.split(a).join(' '); });
   cust = cust.replace(/luica/gi,' ').replace(/\+?852[\s-]?\d{8}/g,' ').replace(/\d{5,8}/g,' ')
     .replace(/已收定金[^0-9]*\d+/g,' ').replace(/新年/g,' ')
     .replace(/指甲|眼睫毛|補睫毛|睫毛|眉毛|手脚|手腳|三位/g,' ')
