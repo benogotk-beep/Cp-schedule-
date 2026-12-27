@@ -1,5 +1,5 @@
 /**
-* 🔮 分店智能排班系統 V12.4.5-三店測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 分店智能排班系統 V12.4.6-三店測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "分店智能排班系統 V12.4.5-三店測試版",
+webTitle: "分店智能排班系統 V12.4.6-三店測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -47,7 +47,7 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.5-三店測試版";
+const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.6-三店測試版";
 const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
@@ -70,26 +70,26 @@ G38A: ['G38A', 'G38', 'G19B']
 
 // 預設員工名單（店舖已按三店遷移；密碼留空，唔再用工號做預設密碼，須由管理員喺設定頁設定）
 const defaultEmployeesList = [
-{ id: "101", name: "阿平", role: "Full-time", p_shops: "G2, G38A, F79A", times: "12:00, 13:00", password: ""},
-{ id: "102", name: "RUBY", role: "Part-time", p_shops: "G2, G38A", times: "11:00, 18:00", password: ""},
-{ id: "103", name: "如意", role: "Full-time", p_shops: "F79A, G38A", times: "12:00", password: ""},
-{ id: "104", name: "影", role: "Full-time", p_shops: "F79A, G38A", times: "13:00, 14:00", password: ""},
-{ id: "105", name: "慧嫻", role: "Full-time", p_shops: "F79A, G38A", times: "13:00", password: ""},
-{ id: "106", name: "二妹", role: "Full-time", p_shops: "G2, G38A", times: "12:00, 11:00, 13:00", password: ""},
-{ id: "107", name: "TT", role: "Part-time", p_shops: "G38A", times: "10:30, 11:00", password: ""},
-{ id: "108", name: "Cici", role: "Full-time", p_shops: "G38A", times: "11:00, 12:00, 10:30", password: ""},
-{ id: "109", name: "珍", role: "Full-time", p_shops: "G2, G38A", times: "11:00, 12:00, 13:00", password: ""},
-{ id: "110", name: "Jackie", role: "Part-time", p_shops: "G38A", times: "13:00, 14:00", password: ""},
-{ id: "111", name: "澄澄", role: "Full-time", p_shops: "G2, G38A", times: "11:00", password: ""},
-{ id: "112", name: "ALICE", role: "Full-time", p_shops: "G2, G38A", times: "12:00, 13:00", password: ""},
-{ id: "113", name: "阿璇", role: "Full-time", p_shops: "G2, G38A, F79A", times: "13:00, 12:00", password: ""},
-{ id: "114", name: "Mandy婷", role: "Full-time", p_shops: "G2, G38A, F79A", times: "12:00, 11:00, 13:00", password: ""},
-{ id: "115", name: "妙妙", role: "Part-time", p_shops: "G2, F79A, G38A", times: "13:00, 12:00", password: ""},
-{ id: "116", name: "葉子", role: "Full-time", p_shops: "G2, G38A", times: "12:00, 13:00", password: ""},
-{ id: "117", name: "Lucia", role: "Full-time", p_shops: "G2, G38A, F79A", times: "13:00, 12:00", password: ""},
-{ id: "118", name: "AMY", role: "Full-time", p_shops: "G2, G38A", times: "13:00, 12:00", password: ""},
-{ id: "119", name: "小茹", role: "學徒", p_shops: "G2, G38A, F79A", times: "13:00", password: ""},
-{ id: "120", name: "文君", role: "學徒", p_shops: "G2, G38A", times: "11:00, 12:00, 13:00", password: ""}
+{ id: "101", name: "阿平", role: "Full-time", p_shops: "G2, G38A, F79A", times: "12:00, 13:00", skills: "nail, lash", password: ""},
+{ id: "102", name: "RUBY", role: "Part-time", p_shops: "G2, G38A", times: "11:00, 18:00", skills: "nail", password: ""},
+{ id: "103", name: "如意", role: "Full-time", p_shops: "F79A, G38A", times: "12:00", skills: "nail", password: ""},
+{ id: "104", name: "影", role: "Full-time", p_shops: "F79A, G38A", times: "13:00, 14:00", skills: "nail", password: ""},
+{ id: "105", name: "慧嫻", role: "Full-time", p_shops: "F79A, G38A", times: "13:00", skills: "nail, lash, brows", password: ""},
+{ id: "106", name: "二妹", role: "Full-time", p_shops: "G2, G38A", times: "12:00, 11:00, 13:00", skills: "nail", password: ""},
+{ id: "107", name: "TT", role: "Part-time", p_shops: "G38A", times: "10:30, 11:00", skills: "nail", password: ""},
+{ id: "108", name: "Cici", role: "Full-time", p_shops: "G38A", times: "11:00, 12:00, 10:30", skills: "nail", password: ""},
+{ id: "109", name: "珍", role: "Full-time", p_shops: "G2, G38A", times: "11:00, 12:00, 13:00", skills: "nail", password: ""},
+{ id: "110", name: "Jackie", role: "Part-time", p_shops: "G38A", times: "13:00, 14:00", skills: "nail", password: ""},
+{ id: "111", name: "澄澄", role: "Full-time", p_shops: "G2, G38A", times: "11:00", skills: "nail", password: ""},
+{ id: "112", name: "ALICE", role: "Full-time", p_shops: "G2, G38A", times: "12:00, 13:00", skills: "nail", password: ""},
+{ id: "113", name: "阿璇", role: "Full-time", p_shops: "G2, G38A, F79A", times: "13:00, 12:00", skills: "nail", password: ""},
+{ id: "114", name: "Mandy婷", role: "Full-time", p_shops: "G2, G38A, F79A", times: "12:00, 11:00, 13:00", skills: "nail", password: ""},
+{ id: "115", name: "妙妙", role: "Part-time", p_shops: "G2, F79A, G38A", times: "13:00, 12:00", skills: "nail, lash", password: ""},
+{ id: "116", name: "葉子", role: "Full-time", p_shops: "G2, G38A", times: "12:00, 13:00", skills: "nail", password: ""},
+{ id: "117", name: "Lucia", role: "Full-time", p_shops: "G2, G38A, F79A", times: "13:00, 12:00", skills: "nail", password: ""},
+{ id: "118", name: "AMY", role: "Full-time", p_shops: "G2, G38A", times: "13:00, 12:00", skills: "nail, lash", password: ""},
+{ id: "119", name: "小茹", role: "學徒", p_shops: "G2, G38A, F79A", times: "13:00", skills: "nail", password: ""},
+{ id: "120", name: "文君", role: "學徒", p_shops: "G2, G38A", times: "11:00, 12:00, 13:00", skills: "nail, brows", password: ""}
 ];
 
 // ==================== 2. 舊五店資料遷移 ====================
@@ -229,12 +229,17 @@ const name = normalizeName(e.name);
 // 重複姓名會令排班/放假以姓名做 key 嘅資料互相覆蓋，只保留第一個並警告
 if (seenNames[name]) { console.warn('員工名單有重複姓名「' + name + '」，已忽略後來嘅一筆，請喺員工管理修正。'); return; }
 seenNames[name] = true;
+const skillDefaults = { '阿平':'nail, lash', '慧嫻':'nail, lash, brows', '妙妙':'nail, lash', 'AMY':'nail, lash', '文君':'nail, brows' };
+const skills = (window.CPShared && window.CPShared.formatSkills)
+? window.CPShared.formatSkills(Object.assign({}, e, { name }))
+: (String(e.skills || '').trim() || skillDefaults[name] || 'nail');
 result.push(Object.assign({}, e, {
 id: String(e.id === undefined || e.id === null ? '' : e.id).trim(),
 name,
 role: normalizeRole(e.role),
 p_shops: migratePShops(e.p_shops),
 times: normalizeTimesString(e.times),
+skills,
 password: (e.password === undefined || e.password === null)? '': String(e.password)
 }));
 });
@@ -1258,7 +1263,7 @@ function bookingConstraintsForDay(bookingsInput, dateStr) {
         const con = map[name] || (map[name] = { name, shops: [], firstStart: start, bookings: [] });
         if (shop && !con.shops.includes(shop)) con.shops.push(shop);
         if (timeToMinutes(start) < timeToMinutes(con.firstStart)) con.firstStart = start;
-        con.bookings.push({ start, end: extractSlotTime(b.end) || start, shop });
+        con.bookings.push({ start, end: extractSlotTime(b.end) || start, shop, serviceIds:b.serviceIds||[], assignmentMode:b.assignmentMode||'' });
     });
     Object.values(map).forEach(con => con.bookings.sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start)));
     return map;
@@ -1287,7 +1292,7 @@ function bookingConflictWarningsForDay(report, dayNumber) {
         const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
         if (con.shops.length > 1 && leaveStatus !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!emp) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
-        if (normalizeRole(emp.role) === '學徒') warnings.push(`⚠️ ${con.name} 係學徒但有 ${con.firstStart} 指定預約，學徒唔可以獨立接預約，請改派師傅。`);
+        con.bookings.forEach(b=>{ if(window.CPShared&&window.CPShared.skillAssignmentWarnings) window.CPShared.skillAssignmentWarnings(emp,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)); });
         if (leaveStatus === 'booking_only') {
             if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
             if (slotByName[con.name]) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但手動微調派咗佢入常規排班（${slotByName[con.name].shop}），請移走或改返普通返工。`);
@@ -1500,7 +1505,7 @@ function calculateDayScheduleUncached(dayNumber, holidaysOverride) {
         const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
         if (con.shops.length > 1 && leaveStatus !== 'booking_only') warnings.push(`⚠️ ${con.name} 當日有預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），排班只能去一間，請改預約分店/師傅。`);
         if (!empAll) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
-        if (normalizeRole(empAll.role) === '學徒') warnings.push(`⚠️ ${con.name} 係學徒但有 ${con.firstStart} 指定預約，學徒唔可以獨立接預約，請改派師傅。`);
+        con.bookings.forEach(b=>{ if(window.CPShared&&window.CPShared.skillAssignmentWarnings) window.CPShared.skillAssignmentWarnings(empAll,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)); });
         if (leaveStatus === 'booking_only') {
             if (con.shops.length > 1) warnings.push(`⚠️ ${con.name} 當日放假只做預約，但預約喺唔同分店（${con.bookings.map(b=>b.start+' '+b.shop).join('、')}），一個人去唔到兩間，請改預約分店/師傅。`);
             return;
@@ -2397,6 +2402,7 @@ function renderEmployeeTable() {
             <td><select class="emp-type-select" ${isReadonly}><option value="Full-time" ${currentRole === 'Full-time' ? 'selected' : ''}>Full-time</option><option value="Part-time" ${currentRole === 'Part-time' ? 'selected' : ''}>Part-time</option><option value="學徒" ${currentRole === '學徒' ? 'selected' : ''}>學徒</option></select></td>
             <td><input type="text" class="emp-shops-input" ${isReadonly} value="${escapeHtml(migratePShops(emp.p_shops))}" placeholder="例：G2, G38A, F79A"></td>
             <td><input type="text" class="emp-times-input" ${isReadonly} value="${escapeHtml(emp.times || '')}"></td>
+            <td>${[['nail','指甲'],['lash','眼睫毛'],['brows','紋眉']].map(sk => `<label style="display:inline-flex;gap:3px;align-items:center;margin-right:6px;white-space:nowrap;"><input type="checkbox" class="emp-skill-checkbox" value="${sk[0]}" ${isReadonly} ${((window.CPShared ? window.CPShared.employeeSkills(emp) : String(emp.skills || 'nail').split(',').map(x => x.trim())).includes(sk[0])) ? 'checked' : ''}>${sk[1]}</label>`).join('')}</td>
             <td style="text-align:center;"><input type="password" class="emp-pass-input" ${isReadonly} maxlength="64" autocomplete="new-password" value="${escapeHtml(emp.password || '')}" placeholder="未設定" style="width:100px; text-align:center;"></td>
             <td><button class="btn btn-del" ${isReadonly} onclick="this.closest('tr').remove()">刪除</button></td>
         </tr>`;
@@ -2421,6 +2427,7 @@ function addEmployeeRow() {
         <td><select class="emp-type-select"><option value="Full-time" selected>Full-time</option><option value="Part-time">Part-time</option><option value="學徒">學徒</option></select></td>
         <td><input type="text" class="emp-shops-input" value="G2, G38A, F79A"></td>
         <td><input type="text" class="emp-times-input" value="11:00, 12:00, 13:00"></td>
+        <td>${[['nail','指甲',true],['lash','眼睫毛',false],['brows','紋眉',false]].map(sk => `<label style="display:inline-flex;gap:3px;align-items:center;margin-right:6px;white-space:nowrap;"><input type="checkbox" class="emp-skill-checkbox" value="${sk[0]}" ${sk[2] ? 'checked' : ''}>${sk[1]}</label>`).join('')}</td>
         <td style="text-align:center;"><input type="password" class="emp-pass-input" maxlength="64" autocomplete="new-password" value="" placeholder="請設定密碼" style="width:100px; text-align:center;"></td>
         <td><button class="btn btn-del" onclick="this.closest('tr').remove()">刪除</button></td>
     </tr>`);
@@ -2540,7 +2547,8 @@ function saveEmployeeData() {
         const origName = row.getAttribute('data-orig-name') || '';
         const origEmp = (window.state.employees || []).find(e => e.name === origName) ||
             (window.state.employees || []).find(e => String(e.id) === id);
-        const merged = Object.assign({}, origEmp || {}, { id, name, role, p_shops, times, password });
+        const skills = Array.from(row.querySelectorAll('.emp-skill-checkbox:checked')).map(x => x.value).join(', ') || 'nail';
+        const merged = Object.assign({}, origEmp || {}, { id, name, role, p_shops, times, skills, password });
         merged.__origName = origName;
         newEmps.push(merged);
     });
@@ -2818,7 +2826,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.5-三店測試版',
+        backupVersion: 'V12.4.6-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,
@@ -2893,10 +2901,16 @@ function restoreFromTimeCapsule(event) {
             const currentById = {};
             const currentByName = {};
             (window.state.employees || []).forEach(emp => { currentById[String(emp.id)] = emp; currentByName[emp.name] = emp; });
+            const backupRawById = {}; const backupRawByName = {};
+            pkg.v8_employees.forEach(emp => { backupRawById[String(emp.id)] = emp; backupRawByName[normalizeName(emp.name)] = emp; });
             const restoredEmployees = restoredEmployeesRaw.map(emp => {
-                if (!keepPasswords) return emp;
                 const cur = currentById[String(emp.id)] || currentByName[emp.name];
-                return Object.assign({}, emp, { password: cur ? (cur.password || '') : '' });
+                const raw = backupRawById[String(emp.id)] || backupRawByName[emp.name] || {};
+                const out = Object.assign({}, emp);
+                // 舊備份無技能唔可以洗走測試區現有技能設定
+                if (!String(raw.skills || '').trim() && cur && String(cur.skills || '').trim()) out.skills = cur.skills;
+                if (keepPasswords) out.password = cur ? (cur.password || '') : '';
+                return out;
             });
             let restoredSettings = null;
             if (pkg.v8_settings) {
@@ -3019,7 +3033,7 @@ if (!srcEmployees.length || !srcHolidayMonths) {
 window.showSafeAlert('❌ 匯入已取消', '正式版員工名單' + (srcEmployees.length ? '讀到' : '讀唔到/係空') + '、放假資料' + (srcHolidayMonths ? '讀到' : '讀唔到/係空') + '。為免部分匯入令測試區名實不符，今次唔會寫入任何資料。請檢查 Firebase Rules 有無開放 v8_employees / v8_holidays 讀取。' + (denied.length ? '\n\n讀取被拒嘅項目：\n• ' + denied.join('\n• ') : ''), '⚠️');
 return;
 }
-var plan = window.CPShared.buildProductionImport(source, window.state.settings);
+var plan = window.CPShared.buildProductionImport(source, window.state.settings, window.state.employees);
 if (plan.blocked) {
 window.showSafeAlert('❌ 匯入已取消', plan.blockReason + (denied.length ? '\n\n讀取被拒嘅項目：\n• ' + denied.join('\n• ') : ''), '⚠️');
 return;

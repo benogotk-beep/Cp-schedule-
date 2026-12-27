@@ -8,7 +8,7 @@
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.4.5"></script>
+    <script src="shared-test.js?v=12.4.6"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -68,14 +68,14 @@
       });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.5 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.6 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.5-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.6-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -363,7 +363,7 @@
                             <th class="p-3">姓名</th>
                             <th class="p-3">職級 Role</th>
                             <th class="p-3">分店 P_Shops</th>
-                            <th class="p-3">常規班次 Times</th><th class="p-3">可做服務 Skills<br><span class="font-normal">nail 美甲 / lash 美睫 / brows 紋繡，留空=全部（待確認）</span></th>
+                            <th class="p-3">常規班次 Times</th><th class="p-3">可做服務 Skills<br><span class="font-normal">指甲所有人；眼睫毛 AMY/慧嫻/妙妙/阿平；紋眉 文君/慧嫻</span></th>
                             <th class="p-3">操作</th>
                         </tr>
                     </thead>
@@ -547,6 +547,14 @@
                 else unknown.push(tok);
             });
             return { value: out.join(', '), unknown: unknown, converted: converted };
+        }
+        // 管理員手動派單技能提示：技能唔合/學徒指甲要強警告，確認先覆寫。
+        function confirmManualSkill(emp, serviceIds) {
+            if (!C || !emp) return true;
+            var warnings = C.skillAssignmentWarnings(emp, serviceIds || [], bookingSettings, { assignmentMode: 'manual' });
+            if (!warnings.length) return true;
+            return confirm('⚠️ 技能／學徒提示\n\n' + warnings.join('\n') +
+                '\n\n呢個係管理員手動指派，確認後會照派；系統自動指派同顧客指定唔會咁派。確定繼續？');
         }
         function hkToday() {
             try {
@@ -878,7 +886,11 @@
                 '<td class="p-3"><select class="staff-role-field p-2 border rounded text-xs">' + roleOptions + '</select></td>' +
                 '<td class="p-3"><input type="text" class="staff-shops-field w-36 p-2 border rounded text-xs" value="' + esc(e.p_shops || '') + '" placeholder="F79A, G2, G38A"></td>' +
                 '<td class="p-3"><input type="text" class="staff-times-field w-40 p-2 border rounded text-xs" value="' + esc(e.times || '') + '" placeholder="12:00, 11:00, 13:00"></td>' +
-                '<td class="p-3"><input type="text" class="staff-skills-field w-40 p-2 border rounded text-xs" value="' + esc(e.skills || '') + '" placeholder="nail 美甲 / lash 美睫 / brows 紋繡，留空=全部"></td>' +
+                '<td class="p-3"><div class="flex flex-wrap gap-2 text-xs font-bold">' +
+                [['nail','指甲'],['lash','眼睫毛'],['brows','紋眉']].map(function (sk) {
+                    var checked = C.employeeSkills(e).indexOf(sk[0]) >= 0;
+                    return '<label class="inline-flex items-center gap-1"><input type="checkbox" class="staff-skill-checkbox" value="' + sk[0] + '"' + (checked ? ' checked' : '') + '> ' + sk[1] + '</label>';
+                }).join('') + '</div></td>' +
                 '<td class="p-3"><button class="text-red-500 hover:text-red-700 text-xs font-bold px-3 py-2" data-action="delete-row">❌ 刪除</button></td></tr>';
         }
         function renderStaffConfigTab(staffs) {
@@ -897,7 +909,7 @@
             });
             // insertAdjacentHTML 唔會洗走其他行打緊嘅內容
             tbody.insertAdjacentHTML('beforeend', staffRowHtml(
-                { id: String(maxId + 1), name: '', role: 'Full-time', p_shops: 'G2, G38A, F79A', times: '12:00, 11:00, 13:00', skills: '' }, true));
+                { id: String(maxId + 1), name: '', role: 'Full-time', p_shops: 'G2, G38A, F79A', times: '12:00, 11:00, 13:00', skills: 'nail' }, true));
             dirty.staff = true;
         }
         async function saveStaffRegistryToCloud() {
@@ -905,7 +917,8 @@
             const list = [], seenName = {}, seenId = {}, errors = [], warnings = [], conversions = [];
             document.querySelectorAll('#staff-table-body tr').forEach(r => {
                 const get = c => r.querySelector(c) ? r.querySelector(c).value.trim() : '';
-                const rawShops = get('.staff-shops-field'), rawTimes = get('.staff-times-field'), rawSkills = get('.staff-skills-field');
+                const rawShops = get('.staff-shops-field'), rawTimes = get('.staff-times-field');
+                const rawSkills = Array.from(r.querySelectorAll('.staff-skill-checkbox:checked')).map(function (x) { return x.value; }).join(', ');
                 const skills = normalizeSkillsInput(rawSkills);
                 const e = {
                     id: get('.staff-id-field'), name: C.normalizeName(get('.staff-name-field')), role: get('.staff-role-field'),
@@ -925,7 +938,7 @@
                 const badTimes = rawTimes.split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean)
                     .filter(tok => !C.extractTime(tok));
                 if (badTimes.length && e.times) warnings.push(e.name + ' 嘅時間「' + badTimes.join('、') + '」唔認得，儲存時會被丟棄');
-                if (skills.unknown.length) errors.push(e.name + ' 嘅 Skills「' + skills.unknown.join('、') + '」唔認得，請用 nail（美甲）/ lash（美睫）/ brows（紋繡），或留空=全部');
+                if (skills.unknown.length) errors.push(e.name + ' 嘅 Skills「' + skills.unknown.join('、') + '」唔認得，請勾選指甲／眼睫毛／紋眉');
                 if (skills.converted.length) conversions.push(e.name + '：' + skills.converted.join('、'));
                 list.push(e);
             });
@@ -1536,8 +1549,11 @@
                     shop, staffName: staff.trim(), date: date.trim(), start: time, duration: b.duration,
                     serviceIds: b.serviceIds || [], item: b.item, serviceType: b.serviceType,
                     customer: b.customer, phone: b.phone, remarks: b.remarks,
-                    source: 'reschedule', status: 'confirmed', staffId: b.staffId
+                    source: 'reschedule', status: 'confirmed', staffId: b.staffId,
+                    assignmentMode: 'manual', manualAssign: true, skillOverrideConfirmed: true
                 };
+                var rescheduleEmp = C.migrateEmployees(ctx.employees).find(function (e) { return e.name === cand.staffName; });
+                if (!confirmManualSkill(rescheduleEmp, cand.serviceIds)) { alert('已取消改期，舊預約無改動。'); return; }
                 const sameMonth = C.parseDate(cand.date).monthKey === b.monthKey;
                 // 預檢同 atomic 寫入都排除自己（複合 key 過濾 + excludeId）
                 const checkCtx = Object.assign({}, ctx, {
@@ -1666,11 +1682,20 @@
             if (!requireManager('安排師傅')) return;
             var b = findIntegratedBooking(key);
             if (!b) { alert('搵唔到呢筆預約，請重新整理。'); return; }
-            var staff = prompt('安排邊位師傅？（分店會跟師傅嗰日當值分店）', '');
-            if (!staff || !staff.trim()) return;
-            staff = staff.trim();
+            var staff = '';
             try {
-                var ctx = await fetchContextForDate(b.date);
+                var ctx0 = await fetchContextForDate(b.date);
+                var recs = C.recommendBookingAssignees(ctx0, {
+                    date: b.date, start: b.start, duration: b.duration, serviceIds: b.serviceIds || [],
+                    shop: b.shop || '', manual: true,
+                    excludeId: { id: b.id, staffName: b.staffName, dayKey: b.dayKey, monthKey: b.monthKey }
+                }).filter(function (r) { return r.recommended; }).slice(0, 5);
+                var recText = recs.length ? '\n推薦（合技能、當值、無撞期，按最得閒）：' +
+                    recs.map(function (r) { return r.name + (r.role === '學徒' ? '（學徒・手動）' : '') + '@' + r.shop; }).join('、') : '\n⚠️ 暫時無合技能又得閒嘅推薦人選，請睇分店/時間/技能。';
+                staff = prompt('安排邊位師傅？（分店會跟師傅嗰日當值分店）' + recText, recs.length ? recs[0].name : '');
+                if (!staff || !staff.trim()) return;
+                staff = staff.trim();
+                var ctx = ctx0;
                 var sched = C.computeSchedule(b.date, ctx.employees, ctx.holidays, ctx.overrides);
                 var a = sched.assignments.find(function (x) { return x.name === staff; });
                 var pA = C.parseDate(b.date);
@@ -1685,7 +1710,10 @@
                 var cand = { shop: a.shop, staffName: staff, date: b.date, start: b.start, duration: b.duration,
                     serviceIds: b.serviceIds || [], item: b.item, serviceType: b.serviceType, customer: b.customer,
                     phone: b.phone, remarks: b.remarks, source: b.source || 'reminders-import', status: 'confirmed',
-                    sourceKey: b.sourceKey || '', deposit: b.deposit || 0, originalTitle: b.originalTitle || '', allowPast: true };
+                    sourceKey: b.sourceKey || '', deposit: b.deposit || 0, originalTitle: b.originalTitle || '', allowPast: true,
+                    assignmentMode: 'manual', manualAssign: true, skillOverrideConfirmed: true };
+                var assignEmp = C.migrateEmployees(ctx.employees).find(function (e) { return e.name === staff; });
+                if (!confirmManualSkill(assignEmp, cand.serviceIds)) { alert('已取消安排，待安排預約無改動。'); return; }
                 var excludeRef = { id: b.id, staffName: b.staffName, dayKey: b.dayKey, monthKey: b.monthKey };
                 var checkCtx = Object.assign({}, ctx, { bookings: ctx.bookings.filter(function (x) { return bookingKey(x) !== bookingKey(b); }) });
                 var v = C.validateCandidate(checkCtx, cand, excludeRef);
@@ -1759,8 +1787,10 @@
             const st = document.getElementById('manual-staff');
             if (st) {
                 const prev = st.value;
-                st.innerHTML = C.migrateEmployees(employees).filter(e => e.role !== '學徒').map(e =>
-                    '<option value="' + esc(e.name) + '">' + esc(staffCode(e.name)) + ' ' + esc(e.name) + '</option>').join('');
+                st.innerHTML = C.migrateEmployees(employees).map(e =>
+                    '<option value="' + esc(e.name) + '">' + esc(staffCode(e.name)) + ' ' + esc(e.name) +
+                    (e.role === '學徒' ? '（學徒）' : '') + '｜' +
+                    esc(C.employeeSkills(e).map(function (x) { return C.SKILL_LABELS[x]; }).join('、')) + '</option>').join('');
                 if (prev) st.value = prev;
             }
         }
@@ -1786,6 +1816,10 @@
             msg.textContent = '檢查緊排班、座位同撞期…';
             try {
                 const ctx = await fetchContextForDate(date);
+                cand.assignmentMode = 'manual'; cand.manualAssign = true;
+                var manualEmp = C.migrateEmployees(ctx.employees).find(function (e) { return e.name === cand.staffName; });
+                if (!confirmManualSkill(manualEmp, cand.serviceIds)) { msg.textContent = '已取消，未建立預約。'; return; }
+                cand.skillOverrideConfirmed = true;
                 // allowPast 只豁免過去/提前時間；超出最遠預約日數要另外確認，唔會靜默繞過
                 const maxDate = C.addDays(hkToday(), ctx.settings.advanceDays);
                 if (date > maxDate && !confirm('⚠️ 呢個日期超出最遠預約日數（' + ctx.settings.advanceDays + ' 日，最遠 ' + maxDate + '）。確定仍然建立？')) {
