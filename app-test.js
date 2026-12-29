@@ -1,5 +1,5 @@
 /**
-* 🔮 分店智能排班系統 V12.4.8-三店測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 分店智能排班系統 V12.4.9-三店測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "分店智能排班系統 V12.4.8-三店測試版",
+webTitle: "分店智能排班系統 V12.4.9-三店測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -47,8 +47,8 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.8-三店測試版";
-const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版"];
+const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.9-三店測試版";
+const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版", "分店智能排班系統 V12.4.2-三店測試版", "分店智能排班系統 V12.4.3-三店測試版", "分店智能排班系統 V12.4.4-三店測試版", "分店智能排班系統 V12.4.5-三店測試版", "分店智能排班系統 V12.4.6-三店測試版", "分店智能排班系統 V12.4.7-三店測試版", "分店智能排班系統 V12.4.8-三店測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
 const SHOP_NAME_MIGRATION = {
@@ -2823,7 +2823,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.8-三店測試版',
+        backupVersion: 'V12.4.9-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,
