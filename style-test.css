@@ -113,7 +113,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .holiday-display-dot.booking-only { background: #ea580c; color: white; }
 .holiday-display-dot.draft-booking-only { background: #fff7ed; color: #c2410c; border: 2px dashed #ea580c; font-size: 9px; }
 
-/* V12.4.13 版面去蕪存菁：ⓘ 說明預設收起 */
+/* V12.4.14 版面去蕪存菁：ⓘ 說明預設收起 */
 .info-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;border-radius:50%;border:1px solid #fbcfe8;background:#fff;color:#db2777;font-size:15px;line-height:1;cursor:pointer;vertical-align:middle;padding:0}
 .info-btn[aria-expanded="true"]{background:#db2777;color:#fff}
 .help-text{font-size:12px;color:#64748b;line-height:1.6;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin:8px 0;text-align:left;font-weight:normal}
@@ -121,3 +121,37 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .title{font-size:19px!important;letter-spacing:0}
 .sub-table-title{font-size:14px}
 @media(max-width:480px){.title{font-size:17px!important}.info-btn{width:32px;height:32px;min-width:32px}}
+
+/* V12.4.14 手機版面優化（390px 為主）：唔切邊、窄名欄、緊湊行高 */
+html,body{max-width:100%;overflow-x:hidden}
+*,*::before,*::after{box-sizing:border-box}
+img,table,input,select,textarea,button{max-width:100%}
+.cp-nav{position:sticky;top:0;z-index:60;display:flex;gap:6px;margin-bottom:8px;padding:6px 0;background:inherit}
+.cp-nav a,.cp-nav button{flex:1 1 0;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;padding:10px 2px!important;font-size:15px}
+.cp-nav .cp-logout{flex:0 0 56px}
+.tab-bar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;padding:4px;position:relative;
+ -webkit-mask-image:linear-gradient(to right,#000 92%,transparent);mask-image:linear-gradient(to right,#000 92%,transparent)}
+.tab-bar::-webkit-scrollbar{display:none}
+.tab-btn{flex:0 0 auto;min-width:58px;scroll-snap-align:start;padding:8px 6px;white-space:nowrap}
+.card{padding:10px;margin-bottom:8px;overflow:hidden}
+.scroll-box{overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+table{table-layout:auto}
+th,td{padding:6px 5px}
+.sticky-col{width:84px;min-width:84px;max-width:84px;white-space:normal;word-break:break-word;padding:6px 4px;font-size:12px;line-height:1.35}
+.sticky-col .count-badge{display:block;margin:0 auto 2px;width:fit-content}
+.holiday-display-dot{width:32px;height:32px;line-height:32px}
+.holiday-dot-btn{min-width:40px;min-height:40px}
+.settings-row{flex-wrap:wrap;gap:6px}
+.settings-row input{flex:1 1 120px;min-width:0}
+.auth-banner{flex-wrap:wrap;gap:6px;padding:8px}
+.date-panel{gap:5px}.date-panel select{flex:1 1 auto;min-width:0}
+.grid-3{gap:5px}.badge{padding:5px 2px}
+.slot-box{min-height:52px;padding:5px}
+@media(max-width:480px){
+ body{padding:6px}
+ .tab-btn{min-width:56px;font-size:12px}
+ .sticky-col{width:84px;min-width:84px;max-width:84px}
+ th,td{padding:5px 4px;font-size:12px}
+ .login-box{width:94%;padding:18px 14px}
+ .decision-card{padding:10px}
+}
