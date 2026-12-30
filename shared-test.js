@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.11-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.12-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -62,7 +62,7 @@ const SKILL_SYNONYMS = { nail:'nail', nails:'nail', '美甲':'nail', '指甲':'n
   brows:'brows', brow:'brows', eyebrow:'brows', '紋繡':'brows', '紋眉':'brows', '霧眉':'brows', '眉毛':'brows', '眉':'brows' };
 const DEFAULT_LASH_STAFF = ['AMY','慧嫻','妙妙','阿平'];
 const DEFAULT_BROWS_STAFF = ['文君','慧嫻'];
-// V12.4.11 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
+// V12.4.12 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
 // 只接客人/管理員指定預約。阿靈（老闆）、巧（主要招待）技能未確認，暫定三項都可指定；
 // 小月係專門紋眉，只設定 brows，其他服務會出技能警告（管理員確認先可手動派）。
 const SPECIAL_STAFF = {

@@ -1,5 +1,5 @@
 /**
-* 🔮 分店智能排班系統 V12.4.11-三店測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 水晶閣排班 V12.4.12 測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "分店智能排班系統 V12.4.11-三店測試版",
+webTitle: "水晶閣排班 V12.4.12 測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -37,6 +37,9 @@ window.database = null;
 // 同正式版（v8_）完全分開，測試唔會讀寫正式排班資料。
 // 【正式上架時】將下面一行改做 'v8_'，並將檔案改名做 index.html/app.js/style.css、
 // 更新 test.html 入面兩個引用、移除測試橫額，即可連返正式資料。
+window.toggleHelp=function(id,btn){var el=document.getElementById(id);if(!el)return;var open=el.style.display!=='none'&&!el.hidden;el.hidden=open;el.style.display=open?'none':'block';if(btn)btn.setAttribute('aria-expanded',String(!open));try{localStorage.setItem('v12test_help_'+id,!open?'1':'0');}catch(e){}};
+window.restoreHelpStates=function(){document.querySelectorAll('.help-text[id]').forEach(function(el){try{if(localStorage.getItem('v12test_help_'+el.id)==='1'){el.hidden=false;el.style.display='block';var b=document.querySelector('[aria-controls="'+el.id+'"]');if(b)b.setAttribute('aria-expanded','true');}}catch(e){}});};
+document.addEventListener('DOMContentLoaded',function(){window.restoreHelpStates();});
 const DB_PREFIX = 'v12test_';
 window.DB_PREFIX = DB_PREFIX;
 // ============================================================
@@ -47,8 +50,8 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "分店智能排班系統 V12.4.11-三店測試版";
-const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版", "分店智能排班系統 V12.4.2-三店測試版", "分店智能排班系統 V12.4.3-三店測試版", "分店智能排班系統 V12.4.4-三店測試版", "分店智能排班系統 V12.4.5-三店測試版", "分店智能排班系統 V12.4.6-三店測試版", "分店智能排班系統 V12.4.7-三店測試版", "分店智能排班系統 V12.4.8-三店測試版", "分店智能排班系統 V12.4.9-三店測試版", "分店智能排班系統 V12.4.10-三店測試版"];
+const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.12 測試版";
+const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版", "分店智能排班系統 V12.4.2-三店測試版", "分店智能排班系統 V12.4.3-三店測試版", "分店智能排班系統 V12.4.4-三店測試版", "分店智能排班系統 V12.4.5-三店測試版", "分店智能排班系統 V12.4.6-三店測試版", "分店智能排班系統 V12.4.7-三店測試版", "分店智能排班系統 V12.4.8-三店測試版", "分店智能排班系統 V12.4.9-三店測試版", "分店智能排班系統 V12.4.10-三店測試版", "分店智能排班系統 V12.4.11-三店測試版", "水晶閣排班 V12.4.11 測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
 const SHOP_NAME_MIGRATION = {
@@ -1715,7 +1718,7 @@ function runScheduler() {
 
     const txtEl = document.getElementById('total-working-text');
     if (txtEl) {
-        txtEl.innerHTML = `${dateLabel} 核心美甲師：<b>${counts.totalMani}</b> 人 ｜ 學徒：<b>${counts.totalApp}</b> 人 ｜ 總上班：<b>${counts.totalMani + counts.totalApp}</b> 人${modeNote}`;
+        txtEl.innerHTML = `${dateLabel} 師傅：<b>${counts.totalMani}</b> 人 ｜ 學徒：<b>${counts.totalApp}</b> 人 ｜ 總上班：<b>${counts.totalMani + counts.totalApp}</b> 人${modeNote}`;
     }
     const leaveEl = document.getElementById('today-leave-names-box');
     if (leaveEl) {
@@ -1742,7 +1745,7 @@ function renderBookingIndicator() {
     if (!el || !window.CPShared) return;
     const date = `${window.state.currentYear}-${String(window.state.currentMonth).padStart(2,'0')}-${String(window.state.currentDay).padStart(2,'0')}`;
     const grouped = window.CPShared.summarizeBookingsByShop(window.state.bookings || [], date);
-    el.innerHTML = `<div style="font-weight:900;color:#9d174d;margin-bottom:8px">💅 ${date} 預約一覽（只計已確認／預留中；撳「管理」可改期／取消）</div>` +
+    el.innerHTML = `<div style="font-weight:900;color:#9d174d;margin-bottom:8px">💅 ${date} 預約</div>` +
       (window.__bookingsLoadError ? `<div style="color:#9b1c1c;font-weight:bold;margin-bottom:6px">⚠️ 預約資料讀取失敗（${escapeHtml(window.__bookingsLoadError)}），以下可能唔係最新。</div>` : '') +
       ALL_SHOPS.map(shop => {
         const list = grouped[shop] || [];
@@ -1761,10 +1764,10 @@ function bookingOnlyHtml(date) {
     const special = window.CPShared.specialBookingWindows ? window.CPShared.specialBookingWindows(window.state.bookings || [], window.state.employees, date) : [];
     let html = '';
     if (special.length) html += '<div style="margin-top:8px;background:#fdf2f8;border:1px solid #f9a8d4;border-radius:10px;padding:8px 10px;">' +
-        '<b style="color:#9d174d;">⭐ 不排班特殊員工・指定預約（唔計常規人數）</b>' +
+        '<b style="color:#9d174d;">⭐ 指定預約</b>' +
         special.map(w => '<div style="margin-top:4px;">' + escapeHtml(w.name) + (w.specialRole ? '（' + escapeHtml(w.specialRole) + '）' : '') + '：' + escapeHtml(w.label) + '</div>').join('') + '</div>';
     if (windows.length) html += '<div style="margin-top:8px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px;">' +
-        '<b style="color:#c2410c;">🟠 放假只做預約（照計放假，做完預約就走）</b>' +
+        '<b style="color:#c2410c;">🟠 放假只做預約</b>' +
         windows.map(w => '<div style="margin-top:4px;">' + escapeHtml(w.name) + '：' + escapeHtml(w.label) +
             '（' + w.bookings.map(b => escapeHtml(b.start) + '–' + escapeHtml(b.end || b.start)).join('、') + '）</div>').join('') +
         '</div>';
@@ -1907,7 +1910,7 @@ function renderInteractiveReport(report) {
         }
         const mani = counts.perShop[shop].mani;
         const app = counts.perShop[shop].app;
-        reportContainer.innerHTML += `<div class="shop-box"><div class="shop-header" style="background: ${SHOP_HEADER_COLORS[shop]};"><span>${shop} 店鋪</span><span>${mani} 師傅 + ${app} 學徒（常規 ${SHOP_TECH_TARGETS[shop]} 師傅${SHOP_APPRENTICE_TARGETS[shop] ? ' + ' + SHOP_APPRENTICE_TARGETS[shop] + ' 學徒' : ''}）</span></div><div class="grid-slots">${slotsHtml}</div></div>`;
+        reportContainer.innerHTML += `<div class="shop-box"><div class="shop-header" style="background: ${SHOP_HEADER_COLORS[shop]};"><span>${shop}</span><span>${mani} 師傅 + ${app} 學徒（常規 ${SHOP_TECH_TARGETS[shop]} 師傅${SHOP_APPRENTICE_TARGETS[shop] ? ' + ' + SHOP_APPRENTICE_TARGETS[shop] + ' 學徒' : ''}）</span></div><div class="grid-slots">${slotsHtml}</div></div>`;
     });
 }
 
@@ -2860,7 +2863,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.11-三店測試版',
+        backupVersion: 'V12.4.12-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,
