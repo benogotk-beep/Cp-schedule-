@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.9-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.11-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -62,6 +62,22 @@ const SKILL_SYNONYMS = { nail:'nail', nails:'nail', '美甲':'nail', '指甲':'n
   brows:'brows', brow:'brows', eyebrow:'brows', '紋繡':'brows', '紋眉':'brows', '霧眉':'brows', '眉毛':'brows', '眉':'brows' };
 const DEFAULT_LASH_STAFF = ['AMY','慧嫻','妙妙','阿平'];
 const DEFAULT_BROWS_STAFF = ['文君','慧嫻'];
+// V12.4.11 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
+// 只接客人/管理員指定預約。阿靈（老闆）、巧（主要招待）技能未確認，暫定三項都可指定；
+// 小月係專門紋眉，只設定 brows，其他服務會出技能警告（管理員確認先可手動派）。
+const SPECIAL_STAFF = {
+  '阿靈': { specialRole:'老闆', role:'老闆', skills:['nail','lash','brows'], aliases:['ling','靈'] },
+  '小月': { specialRole:'紋眉專員', role:'紋眉專員', skills:['brows'], aliases:[] },
+  '巧': { specialRole:'接待', role:'接待', skills:['nail','lash','brows'], aliases:['妹妹'] }
+};
+function specialStaffInfo(empOrName){
+  const name=normalizeName(typeof empOrName==='string'?empOrName:(empOrName&&empOrName.name));
+  return SPECIAL_STAFF[name]||null;
+}
+function isNoScheduleEmployee(empOrName){
+  if(empOrName&&typeof empOrName==='object'&&(empOrName.noSchedule===true||empOrName.noSchedule==='true'||empOrName.scheduleExempt===true))return true;
+  return !!specialStaffInfo(empOrName);
+}
 function normalizeSkillToken(tok){
   const raw=String(tok==null?'':tok).trim();
   if(!raw)return null;
@@ -94,6 +110,8 @@ function normalizeSkillsInputShared(raw){
 }
 function defaultSkillsForEmployee(emp){
   const name=normalizeName(emp&&emp.name);
+  const special=specialStaffInfo(name);
+  if(special)return special.skills.slice();
   const skills=['nail'];
   if(DEFAULT_LASH_STAFF.some(n=>n.toLowerCase()===name.toLowerCase()))skills.push('lash');
   if(DEFAULT_BROWS_STAFF.some(n=>n.toLowerCase()===name.toLowerCase()))skills.push('brows');
@@ -182,6 +200,7 @@ return String(name === undefined || name === null ? '' : name).trim().replace(/\
 }
 function normalizeRole(role) {
 const r = String(role || '').trim();
+if (['老闆','紋眉專員','接待'].includes(r)) return r;
 if (r === '學徒' || /^apprentice$/i.test(r)) return '學徒';
 if (/^part[-\s]?time$/i.test(r) || r === '兼職') return 'Part-time';
 return 'Full-time';
@@ -537,6 +556,23 @@ function bookingOnlyWindows(bookingsInput, holidaysInput, dateStr) {
     });
     return out.sort((a,b)=>a.name.localeCompare(b.name));
 }
+// 特殊員工指定預約時段：唔入排班表，只喺預約總覽/後台顯示「不排班・指定」。
+function specialBookingWindows(bookingsInput, employeesInput, dateStr){
+  const cons=bookingConstraintsForDay(bookingsInput,dateStr); const out=[];
+  const emps=migrateEmployees(employeesInput||[]); const byName={}; emps.forEach(e=>byName[e.name]=e);
+  Object.values(cons).forEach(con=>{
+    const emp=byName[con.name];
+    if(!isNoScheduleEmployee(emp||con.name))return;
+    const starts=con.bookings.map(b=>b.start), ends=con.bookings.map(b=>b.end||b.start);
+    const start=starts.slice().sort((a,b)=>timeToMinutes(a)-timeToMinutes(b))[0];
+    const end=ends.slice().sort((a,b)=>timeToMinutes(b)-timeToMinutes(a))[0];
+    const info=specialStaffInfo(con.name);
+    out.push({name:con.name,date:dateStr,shop:con.shops.length===1?con.shops[0]:'',shops:con.shops.slice(),start,end,
+      bookings:con.bookings.slice(),specialRole:(emp&&emp.specialRole)||(info&&info.specialRole)||'',noSchedule:true,
+      label:'不排班・指定預約 '+start+'–'+end+'（'+con.bookings.map(b=>b.start+' @'+(b.shop||'未定店')).join('、')+'）'});
+  });
+  return out.sort((a,b)=>a.name.localeCompare(b.name));
+}
 // 檢查一份已定排班（尤其手動微調）同指定預約有無衝突，警告要具體到人/時間/店。
 function bookingConflictWarnings(report, employeesInput, holidaysInput, bookingsInput, dateStr) {
     const warnings = [];
@@ -555,6 +591,11 @@ function bookingConflictWarnings(report, employeesInput, holidaysInput, bookings
         const _ls0 = p ? holidayStatusForDay(holidays[con.name], p.day) : null;
         if (!emp) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         con.bookings.forEach(b=>skillAssignmentWarnings(emp,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)));
+        if(isNoScheduleEmployee(emp)){
+            const slotS=slotByName[con.name];
+            if(slotS)warnings.push(`⚠️ ${con.name} 係不排班特殊員工，但手動微調派咗佢入常規排班（${slotS.shop}），請移走；指定預約本身照常。`);
+            return;
+        }
         const leaveStatus = p ? holidayStatusForDay(holidays[con.name], p.day) : null;
         if (leaveStatus === 'leave') warnings.push(`⚠️ ${con.name} 當日放假，但有 ${con.firstStart} 指定預約（${con.shops.join('/')||'未定店'}），請改期或改派師傅，或改做「放假只做預約」。`);
         if (leaveStatus === 'booking_only') {
@@ -626,6 +667,7 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
         const name = normalizeName(e.name);
         if (seenNames[name]) return false; // 重複姓名只排一次
         seenNames[name] = true;
+        if(isNoScheduleEmployee(e))return false; // 特殊員工唔排班、唔計 3:6:6
         return !isLeaveDay(holidays[name], dayNumber); // 普通放假同放假只做預約都唔入常規排班/唔計人數
     }).map(e => Object.assign({}, e, { name: normalizeName(e.name), role: normalizeRole(e.role) }));
     const technicians = activeStaff.filter(e => e.role !== '學徒');
@@ -740,6 +782,7 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
         const leaveStatus = holidayStatusForDay(holidays[con.name], dayNumber);
         if (!empAll) { warnings.push(`⚠️ ${con.name} 有 ${con.firstStart} 指定預約，但員工名單無此人，請確認。`); return; }
         con.bookings.forEach(b=>skillAssignmentWarnings(empAll,b.serviceIds,null,{assignmentMode:'manual'}).forEach(w=>warnings.push(`⚠️ ${b.start} 預約技能提示：${w}`)));
+        if(isNoScheduleEmployee(empAll))return; // 指定預約照接，唔受排班/放假/上班時間約束
         if (leaveStatus === 'booking_only') {
             return; // 預期情況：唔入常規名單；跨店走動正常，移動間隔下面統一查
         }
@@ -817,7 +860,8 @@ function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput,
             G38A: { mani: techCounts.G38A, app: apprenticeCounts.G38A }
         },
         warnings,
-        bookingOnly: bookingOnlyWindows(bookingsInput, holidays, dateStr)
+        bookingOnly: bookingOnlyWindows(bookingsInput, holidays, dateStr),
+        specialBookings: specialBookingWindows(bookingsInput, employees, dateStr)
     };
 }
 function escapeHtml(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
@@ -827,9 +871,14 @@ function migrateEmployees(list) {
   arr.filter(Boolean).forEach(e => {
     const name = normalizeName(e.name); if (!name || seen[name]) return; seen[name] = true;
     // 刻意唔帶 password 入共用層，避免顧客頁/看板誤顯示；後台儲存時由原始資料保留。
-    out.push({ id:String(e.id==null?'':e.id).trim(), name, role:normalizeRole(e.role),
-      p_shops:migratePShops(e.p_shops), times:normalizeTimesString(e.times),
-      skills:formatSkills(e) });
+    const special=specialStaffInfo(name);
+    out.push({ id:String(e.id==null?'':e.id).trim(), name,
+      role:normalizeRole(e.role&&e.role!=='Full-time'?e.role:(special?special.role:e.role)),
+      p_shops:migratePShops(e.p_shops)||(special?'G38A':''),
+      times:normalizeTimesString(e.times),
+      skills:formatSkills(e),
+      noSchedule:isNoScheduleEmployee(e),
+      specialRole:String(e.specialRole||(special?special.specialRole:'')).trim() });
   });
   return out;
 }
@@ -942,7 +991,9 @@ function computeSchedule(dateStr, employeesInput, holidaysInput, overridesInput,
       category:start?shiftCategoryOf(start):'',onLeave:isLeaveDay(holidays[name],p.day),leaveStatus:holidayStatusForDay(holidays[name],p.day),
       exists:!!emp,source});
   });});
-  return {date:dateStr,monthKey:p.monthKey,dayKey:p.dayKey,source,report,assignments,warnings,bookingOnly:bookingOnlyWindows(bookingsInput,holidays,dateStr)};
+  return {date:dateStr,monthKey:p.monthKey,dayKey:p.dayKey,source,report,assignments,warnings,
+    bookingOnly:bookingOnlyWindows(bookingsInput,holidays,dateStr),
+    specialBookings:specialBookingWindows(bookingsInput,employees,dateStr)};
 }
 function normalizeStatus(status,holdExpiresAt,nowMs){
   const raw=String(status||'').trim(); const low=raw.toLowerCase();
@@ -1022,6 +1073,7 @@ function validateCandidate(context,candidate,excludeId){
   // 但系統自動分配（autoAssign）永遠唔揀佢；照計放假、唔入常規人數。
   const leaveStatus=holidayStatusForDay(normalizeHolidays(context.holidays)[normalizeName(candidate.staffName)],p.day);
   const bookingOnly=leaveStatus==='booking_only';
+  const noSchedule=isNoScheduleEmployee(emp||candidate.staffName);
   const assignmentMode=assignmentModeOf(candidate);
   const skillWarnings=emp?skillAssignmentWarnings(emp,candidate.serviceIds,settings,candidate):[];
   const skillOverrideConfirmed=!!(candidate.skillOverrideConfirmed||candidate.manualSkillOverrideConfirmed);
@@ -1031,7 +1083,10 @@ function validateCandidate(context,candidate,excludeId){
     // 管理員手動：要先睇警告並確認，確認後以 skillOverrideConfirmed 覆寫。
     skillWarnings.forEach(w=>reasons.push((assignmentMode==='manual'?'⚠️ 技能提示（管理員確認後可手動指派）：':'')+w));
   }
-  if(bookingOnly){
+  if(noSchedule){
+    if(assignmentMode==='auto')reasons.push('呢位係不排班特殊員工，系統分配唔會派佢，要指定先可以預約');
+    // 指定/管理員手動：唔受排班、放假、上班/收工時間約束；營業時間、撞期、座位照查
+  }else if(bookingOnly){
     if(assignmentMode==='auto')reasons.push('呢位師傅嗰日放假只做預約，系統分配唔會派佢，要指定師傅先可以預約');
     // V12.4.7 放假只做預約都可以跨店走動，只受移動間隔限制（下面 staffClash 查）
   }else if(!assignment)reasons.push('呢位師傅嗰日無排班（可能放假或手動微調已移走）');
@@ -1044,7 +1099,7 @@ function validateCandidate(context,candidate,excludeId){
   const openM=timeToMinutes(settings.openTime), closeM=timeToMinutes(settings.closeTime);
   if(start&&startM<openM)reasons.push('早過營業時間 '+settings.openTime);
   if(start&&endM>closeM)reasons.push('服務會過營業結束時間 '+settings.closeTime);
-  if(!bookingOnly&&assignment&&assignment.start){
+  if(!bookingOnly&&!noSchedule&&assignment&&assignment.start){
     const workStart=timeToMinutes(assignment.start), workEnd=workStart+settings.workHours*60;
     if(startM<workStart)reasons.push('師傅 '+assignment.start+' 先返工');
     if(endM>workEnd)reasons.push('服務會過師傅收工時間 '+minsToTime(workEnd)+'（返工 + '+settings.workHours+' 小時假設）');
@@ -1103,7 +1158,7 @@ function validateCandidate(context,candidate,excludeId){
       if(scrubLongDigits(b.customer||'').trim()!==custName)return false;
       const iv=bInterval(b);return !iv||overlaps(startM,endM,iv.start,iv.end);}))
     custWarnings.push('⚠️ 同一客人（'+custName+'）同一時間已有另一項預約待確認：同時做可以但一般唔會咁安排；如客人要求同時做請注明「同時」，否則改順序做（第二項喺第一項完結＋10分鐘後）');
-  return{ok:reasons.length===0,reasons,warnings:custWarnings,settings,schedule,assignment,baseShop:assignment?assignment.shop:(bookingOnly?'放假只做預約':''),shop,start,end:minsToTime(endM),duration,seatCount,leaveStatus,bookingOnly,assignmentMode,skillWarnings,skillOverrideConfirmed};
+  return{ok:reasons.length===0,reasons,warnings:custWarnings,settings,schedule,assignment,baseShop:noSchedule?'不排班・指定':(assignment?assignment.shop:(bookingOnly?'放假只做預約':'')),shop,start,end:minsToTime(endM),duration,seatCount,leaveStatus,bookingOnly,noSchedule,assignmentMode,skillWarnings,skillOverrideConfirmed};
 }
 function findAvailableSlots(context,options){
   options=options||{}; const settings=mergeSettings(context.settings);
@@ -1120,6 +1175,11 @@ function findAvailableSlots(context,options){
   const candidates=schedule.assignments.filter(a=>a.exists&&!a.onLeave&&a.start&&(!options.staffName||options.staffName==='auto'||a.name===options.staffName)) // V12.4.7 任何基地店師傅都可去服務店
     .map(a=>Object.assign({},a,{bookingOnly:false}));
   if(designated){
+    // 特殊員工：唔排班，指定先可預約（營業時間內）；系統分配永遠唔出現
+    const empS=byName[options.staffName];
+    if(empS&&isNoScheduleEmployee(empS)&&!candidates.some(a=>a.name===empS.name)){
+      candidates.push({name:empS.name,role:empS.role,shop:options.shop,start:settings.openTime,exists:true,onLeave:false,noSchedule:true,bookingOnly:false});
+    }
     // 指定師傅嗰日放假只做預約：營業時間內可以指定預約；系統分配（auto）唔會出現佢
     const empBO=byName[options.staffName];
     const pBO=parseDate(options.date);
@@ -1130,14 +1190,14 @@ function findAvailableSlots(context,options){
   }
   candidates.forEach(a=>{
     const emp=byName[a.name]; if(!employeeCanDo(emp,options.serviceIds,settings))return;
-    const earliest=Math.max(timeToMinutes(settings.openTime),a.bookingOnly?timeToMinutes(settings.openTime):timeToMinutes(a.start));
-    const latestEnd=a.bookingOnly?timeToMinutes(settings.closeTime)
+    const earliest=Math.max(timeToMinutes(settings.openTime),(a.bookingOnly||a.noSchedule)?timeToMinutes(settings.openTime):timeToMinutes(a.start));
+    const latestEnd=(a.bookingOnly||a.noSchedule)?timeToMinutes(settings.closeTime)
       :Math.min(timeToMinutes(settings.closeTime),timeToMinutes(a.start)+settings.workHours*60);
     let t=Math.ceil(earliest/settings.slotIntervalMinutes)*settings.slotIntervalMinutes;
     for(;t+duration<=latestEnd;t+=settings.slotIntervalMinutes){
       const cand={shop:options.shop,staffName:a.name,date:options.date,start:minsToTime(t),duration,serviceIds:options.serviceIds,phone:phoneForCheck,allowPast:options.allowPast,autoAssign:!designated,assignmentMode:designated?'designated':'auto'};
       const v=validateCandidate(Object.assign({},context,{schedule}),cand,options.excludeId);
-      if(v.ok){(byTime[cand.start]=byTime[cand.start]||[]).push({staffName:a.name,shop:options.shop,baseShop:a.bookingOnly?'放假只做預約':a.shop,start:cand.start,end:v.end,load:load[a.name]||0});}
+      if(v.ok){(byTime[cand.start]=byTime[cand.start]||[]).push({staffName:a.name,shop:options.shop,baseShop:a.noSchedule?'不排班・指定':(a.bookingOnly?'放假只做預約':a.shop),start:cand.start,end:v.end,load:load[a.name]||0});}
     }
    });
   const slots=Object.keys(byTime).sort().map(time=>{
@@ -1159,7 +1219,7 @@ function recommendBookingAssignees(context,options){
   const mode=options.manual?'manual':'auto';
   const rows=[];
   schedule.assignments.forEach(a=>{
-    const emp=byName[a.name]; if(!emp||!a.exists||a.onLeave||!a.start)return;
+    const emp=byName[a.name]; if(!emp||!a.exists||a.onLeave||!a.start||isNoScheduleEmployee(emp))return; // 特殊員工唔做系統/推薦派單
     // V12.4.7 任何基地店都可派去服務店，排序優先基地相同
     const warnings=skillAssignmentWarnings(emp,options.serviceIds,settings,{assignmentMode:mode});
     const missing=missingSkillCategories(emp,options.serviceIds,settings);
@@ -1440,10 +1500,18 @@ function buildProductionImport(source, currentTestSettings, currentTestEmployees
     currentSkillsByName[e.name]=e.skills;
     if(e.id)currentSkillsById[e.id]=e.skills;
   });
+  const currentByName={}; migrateEmployees(currentTestEmployees||[]).forEach(e=>currentByName[e.name]=e);
   const employees = migrateEmployees(empList).map(e=>{
     // 正式版匯入唔可以洗走測試區已設定技能；以工號優先、姓名其次保留。
     const kept=(e.id&&currentSkillsById[e.id])||currentSkillsByName[e.name]||e.skills;
-    return Object.assign({}, e, { password: '', skills: kept });
+    const cur=currentByName[e.name]||{};
+    return Object.assign({}, e, { password: '', skills: kept,
+      noSchedule:!!(e.noSchedule||cur.noSchedule), specialRole:e.specialRole||cur.specialRole||'' });
+  });
+  // 正式版未有特殊員工時，保留測試區阿靈/小月/巧，匯入唔可以洗走
+  migrateEmployees(currentTestEmployees||[]).forEach(e=>{
+    if(isNoScheduleEmployee(e)&&!employees.some(x=>x.name===e.name))
+      employees.push(Object.assign({},e,{password:''}));
   });
   if(employees.length){ writes[DB_PREFIX+'employees'] = employees; counts.employees = employees.length; }
   // 按月節點：holidays / overrides / special_notes / pending_approvals / bookings
@@ -1496,7 +1564,9 @@ const UNASSIGNED_STAFF = '待安排';
 // 避免標題已有指定師傅時搶走真係叫嗰個名嘅客人。
 const REMINDER_TECH_ALIASES = { luica:'Lucia', lucia:'Lucia', alice:'ALICE', cici:'Cici', tt:'TT', ruby:'RUBY', jackie:'Jackie', amy:'AMY' };
 const REMINDER_TECH_ALIASES_ZH = { '橙橙':'澄澄' };
-const REMINDER_TECH_ALIASES_CONDITIONAL = { '橙橙':'澄澄', sunny:'珍' };
+const REMINDER_TECH_ALIASES_CONDITIONAL = { '橙橙':'澄澄', sunny:'珍', ling:'阿靈', '靈':'阿靈', '妹妹':'巧' };
+// 特殊員工名要小心解析：阿靈明確；小月/巧可能係客人，靠語境判斷（見 parseReminderItem）
+const SPECIAL_AMBIGUOUS_NAMES = ['小月','巧'];
 function reminderSourceKey(item, suffix){
   // sourceKey 會存入預約紀錄：截長數字串，完整電話唔可以經 sourceKey 入庫
   const base = scrubLongDigits(item && item.sourceKey || ((item&&item.date||'')+'-'+(item&&item.time||'')+'-'+(item&&item.title||'')));
@@ -1523,8 +1593,24 @@ function parseReminderItem(item, employeesInput, settings){
   const lower = title.toLowerCase();
   employees.forEach(e=>{
     const name = e.name; if(!name) return;
+    if(SPECIAL_AMBIGUOUS_NAMES.includes(name))return; // 小月/巧另行語境判斷，避免客人同名被搶
     if(title.includes(name) || lower.includes(name.toLowerCase())) found.push(name);
   });
+  // 阿靈：員工名單未加入都認得（同步先行）；已有其他師傅時仍當指定（可多項服務）
+  if(title.includes('阿靈')&&!found.includes('阿靈'))found.push('阿靈');
+  // 小月：專門紋眉。只喺紋眉語境 + 無其他指定師傅 + 唔係「小月奶奶/朋友」客人稱呼時先當師傅
+  // 例：「94210补眉小月」→指定小月；「眉毛小月奶奶朋友」→客人，待安排
+  if(!found.length&&title.includes('小月')&&/補眉|补眉|紋眉|雾眉|霧眉|眉毛/.test(title)
+     &&!/小月\s*(奶奶|朋友|媽媽|妈妈|姐姐|妹妹)/.test(title)){
+    found.push('小月');
+    warnings.push('標題寫「小月」同紋眉，按專門紋眉員工當指定小月，唔係客人名字');
+  }
+  // 巧：主要招待。只喺無其他師傅、且「巧」喺服務/電話前後或標題尾先當指定；巧克力等詞唔計
+  if(!found.length&&title.includes('巧')&&!/巧克力|巧妙|碰巧|剛巧|刚巧/.test(title)
+     &&/(指甲|睫毛|眉|\d{5,8})\s*巧\s*$|巧\s*(指甲|睫毛|眉)|^巧(?=[\d\s])/.test(title)){
+    found.push('巧');
+    warnings.push('標題寫「巧」，按接待特殊員工當指定巧，唔係客人名字');
+  }
   Object.keys(REMINDER_TECH_ALIASES).forEach(alias=>{
     if(lower.includes(alias)){
       const canon = REMINDER_TECH_ALIASES[alias];
@@ -1536,23 +1622,23 @@ function parseReminderItem(item, employeesInput, settings){
   });
   const appliedConditionalAliases = [];
   Object.keys(REMINDER_TECH_ALIASES_CONDITIONAL).forEach(alias=>{
-    const present = /[A-Za-z]/.test(alias) ? lower.includes(alias.toLowerCase()) : title.includes(alias);
+    const present = /[A-Za-z]/.test(alias) ? new RegExp('\\b'+alias.toLowerCase()+'\\b').test(lower) : title.includes(alias);
     if(!present) return;
     if(found.length) return; // 已有其他指定師傅：別名當客人名字保留，唔搶
     const canon = REMINDER_TECH_ALIASES_CONDITIONAL[alias];
     const emp = employees.find(e=>e.name===canon);
-    if(!emp) return;
-    found.push(emp.name);
+    if(!emp&&!specialStaffInfo(canon)) return;
+    found.push(emp?emp.name:canon);
     appliedConditionalAliases.push(alias);
     warnings.push('標題寫「'+alias+'」，按'+(/[A-Za-z]/.test(alias)?'別名':'同音別名')+'當指定師傅 '+canon+'（Chan 確認），唔係客人名字');
   });
   // 服務判斷
   const isLash = /眼睫毛|睫毛/.test(title);
-  const isBrow = /眉毛|霧眉|紋眉/.test(title);
+  const isBrow = /眉毛|霧眉|雾眉|紋眉|纹眉|補眉|补眉/.test(title);
   const handFoot = /手[，,、\s]*腳|手脚|手腳/.test(title);
   let serviceIds, serviceLabel;
   if(isLash){ serviceIds=['lash_1']; serviceLabel = /補睫毛/.test(title) ? '補睫毛（以日式單根美睫時長計，待確認）' : '眼睫毛'; }
-  else if(isBrow){ serviceIds=['brow_1']; serviceLabel='眉毛'; }
+  else if(isBrow){ serviceIds=['brow_1']; serviceLabel=/補眉|补眉/.test(title)?'補眉':'眉毛'; }
   else if(handFoot && found.length<2){ serviceIds=['h_base_1','f_base_1']; serviceLabel='手＋腳指甲'; }
   else { serviceIds=['h_base_1']; serviceLabel='指甲'; }
   // 顧客名：剔除師傅名、電話、服務字眼、定金字眼後剩低嘅文字
@@ -1561,11 +1647,11 @@ function parseReminderItem(item, employeesInput, settings){
   appliedConditionalAliases.forEach(a=>{ cust = cust.replace(new RegExp(a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),' '); });
   cust = cust.replace(/luica/gi,' ').replace(/\+?852[\s-]?\d{8}/g,' ').replace(/\d{5,8}/g,' ')
     .replace(/已收定金[^0-9]*\d+/g,' ').replace(/新年/g,' ')
-    .replace(/指甲|眼睫毛|補睫毛|睫毛|眉毛|手脚|手腳|三位/g,' ')
+    .replace(/指甲|眼睫毛|補睫毛|补睫毛|睫毛|眉毛|補眉|补眉|霧眉|雾眉|紋眉|纹眉|手脚|手腳|三位/g,' ')
     .replace(/[，。,.、·:：;；\-—]/g,' ').replace(/\s+/g,' ').trim();
   // 已知顧客名優先保留；「英文/靈/要牢固」等屬備註唔係人名
   const noteWords = [];
-  ['英文','要牢固','靈'].forEach(w=>{ if(cust.includes(w)){ noteWords.push(w==='英文'?'英文（可能客人講英文，待確認）':w); cust=cust.split(w).join(' ').replace(/\s+/g,' ').trim(); } });
+  ['英文','要牢固'].forEach(w=>{ if(cust.includes(w)){ noteWords.push(w==='英文'?'英文（可能客人講英文，待確認）':w); cust=cust.split(w).join(' ').replace(/\s+/g,' ').trim(); } });
   cust = cust.replace(/(^|\s)(手|腳|做)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
   if(/^(jk)(\s+jk)+$/i.test(cust)) cust='JK';
   if(/^jk$/i.test(cust)) cust='JK';
@@ -1633,13 +1719,25 @@ function resolveReminderBookings(items, context){
       if(b.unassigned){
         warnings.push('無指定師傅：待安排，預設 G38A');
         const cats=serviceCategories(b.serviceIds,settings);
-        if(cats.includes('lash'))warnings.push('⚠️ 眼睫毛待安排：只可派 AMY、慧嫻、妙妙、阿平（任何基地店都可走去服務店，要睇空檔/移動間隔）');
-        if(cats.includes('brows'))warnings.push('⚠️ 紋眉待安排：只可派文君、慧嫻（任何基地店都可走去服務店，要睇空檔/移動間隔）');
+        if(cats.includes('lash'))warnings.push('⚠️ 眼睫毛待安排：系統只可派 AMY、慧嫻、妙妙、阿平；阿靈/巧要指定先可派（任何店都可走去服務店，要睇空檔/移動間隔）');
+        if(cats.includes('brows'))warnings.push('⚠️ 紋眉待安排：系統只可派文君、慧嫻；小月（專門紋眉）/阿靈/巧要指定先可派');
         if(cats.includes('nail'))warnings.push('指甲待安排：系統只自動派師傅；學徒只能管理員手動指派');
       }
       else {
         const emp = employees.find(e=>e.name===b.staffName);
-        if(!emp){ warnings.push('師傅「'+b.staffName+'」唔喺員工名單，暫預設 G38A，請確認'); }
+        if(!emp&&specialStaffInfo(b.staffName)){
+          const info=specialStaffInfo(b.staffName);
+          skillAssignmentWarnings({name:b.staffName,role:info.role,skills:info.skills},b.serviceIds,settings,{assignmentMode:'manual'})
+            .forEach(w=>warnings.push('⚠️ 技能提示：'+w));
+          shop='G38A';
+          warnings.push(b.staffName+' 係不排班特殊員工（'+info.specialRole+'）：指定預約照入，唔受排班/放假限制；提醒無寫分店，服務店暫定 G38A，請確認');
+        }
+        else if(!emp){ warnings.push('師傅「'+b.staffName+'」唔喺員工名單，暫預設 G38A，請確認'); }
+        else if(isNoScheduleEmployee(emp)){
+          skillAssignmentWarnings(emp,b.serviceIds,settings,{assignmentMode:'manual'}).forEach(w=>warnings.push('⚠️ 技能提示：'+w));
+          shop='G38A';
+          warnings.push(b.staffName+' 係不排班特殊員工（'+(emp.specialRole||emp.role)+'）：指定預約照入，唔受排班/放假限制；提醒無寫分店，服務店暫定 G38A，請確認');
+        }
         else {
           skillAssignmentWarnings(emp,b.serviceIds,settings,{assignmentMode:'manual'}).forEach(w=>warnings.push('⚠️ 技能提示：'+w));
           const pB = parseDate(b.date);
@@ -1745,7 +1843,7 @@ function formatLeaveBookingConflicts(conflicts,limit){
   return lines.join('\n');
 }
 
-global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,DEFAULT_BOOKING_SETTINGS,DEFAULT_SERVICES,
+global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,DEFAULT_BOOKING_SETTINGS,DEFAULT_SERVICES,SPECIAL_STAFF,specialStaffInfo,isNoScheduleEmployee,specialBookingWindows,
  migrateShopName,migratePShops,eligibleShops,normalizeName,normalizeRole,normalizeHolidays,normalizeDayList,holidayEntryDay,isBookingOnlyEntry,holidayStatusForDay,isLeaveDay,isBookingOnlyDay,holidayDays,setHolidayDayStatus,cycleHolidayDayStatus,bookingOnlyWindows,normalizeTimesString,migrateEmployees,
  migrateDayOverride,escapeHtml,computeTechTargets,parseEmployeeTimes,timeToMinutes,minsToTime,extractTime,parseDate,formatDate,addDays,
  mergeSettings,servicesWithSettings,serviceDuration,employeeCanDo,SKILL_CATEGORIES,SKILL_LABELS,SKILL_SYNONYMS,DEFAULT_LASH_STAFF,DEFAULT_BROWS_STAFF,normalizeSkillToken,normalizeSkillsInputShared,defaultSkillsForEmployee,employeeSkills,formatSkills,serviceCategories,missingSkillCategories,skillAssignmentWarnings,recommendBookingAssignees,computeSchedule,flattenBookings,normalizeStatus,isActiveBooking,

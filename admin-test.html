@@ -8,7 +8,7 @@
     <!-- Firebase SDK (Compat version) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <script src="shared-test.js?v=12.4.9"></script>
+    <script src="shared-test.js?v=12.4.11"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -68,14 +68,14 @@
       });
     </script>
 
-<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.9 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
+<div style="background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:bold;text-align:center;padding:10px;border-radius:10px;margin:10px;">🧪 V12.4.11 測試版 — 資料同正式版分開，唔會影響正式預約／排班</div>
 <nav style="display:flex;gap:8px;max-width:80rem;margin:0 auto 12px"><a href="test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a><button onclick="adminLogout()" style="flex:0 0 auto;background:#4b5563;color:#fff;font-weight:800;border:none;padding:12px;border-radius:12px;cursor:pointer">登出</button></nav>
 
     <!-- 🌌 頂部中樞看板 Banner -->
     <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-pink-100 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-pink-900 flex items-center gap-2">
-                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.9-三店測試版</span>
+                🔮 水晶閣 <span class="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded-full">雲端大腦 V12.4.11-三店測試版</span>
             </h1>
             <p class="text-xs text-gray-500 mt-1">排班系統 ＋ 預約看板 ＋ 未來預約 ＋ 顧客 CRM ＋ 大數據大一統決策室</p>
         </div>
@@ -774,10 +774,15 @@
             // 排班表以外嘅師傅有預約都要顯示，唔好隱藏
             const boWindows = C.bookingOnlyWindows ? C.bookingOnlyWindows(dayBookings, holidaysData, dateVal) : [];
             const boByName = {}; boWindows.forEach(w => { boByName[w.name] = w; });
+            const specialWindows = C.specialBookingWindows ? C.specialBookingWindows(dayBookings, employeesList, dateVal) : [];
+            const specialByName = {}; specialWindows.forEach(w => { specialByName[w.name] = w; });
             dayBookings.forEach(b => {
                 if (!cols.some(c => c.name === b.staffName)) {
                     const w = boByName[b.staffName];
-                    cols.push(w
+                    const sw = specialByName[b.staffName];
+                    cols.push(sw
+                        ? { shop: (sw.shop || b.shop || '') + ' ⭐不排班・指定', name: b.staffName, start: sw.start + '–' + sw.end, role: sw.specialRole || '' }
+                        : w
                         ? { shop: (w.shop || b.shop || '') + ' 🟠只做預約', name: b.staffName, start: w.start + '–' + w.end, role: '' }
                         : { shop: '未排班', name: b.staffName, start: '', role: '' });
                 }
@@ -878,13 +883,14 @@
         }
 
         function staffRowHtml(e, isNew) {
-            const roles = ['Full-time', 'Part-time', '學徒'];
+            const roles = ['Full-time', 'Part-time', '學徒', '老闆', '紋眉專員', '接待'];
             const roleOptions = roles.concat(roles.indexOf(e.role) < 0 && e.role ? [e.role] : [])
                 .map(r => '<option value="' + esc(r) + '"' + (e.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('');
             return '<tr class="border-b border-gray-100 hover:bg-gray-50" data-orig-name="' + esc(isNew ? '' : e.name) + '" data-orig-id="' + esc(isNew ? '' : e.id) + '">' +
                 '<td class="p-3"><input type="text" class="staff-id-field w-16 p-2 border rounded text-center font-bold text-gray-700" value="' + esc(e.id) + '" placeholder="待填"></td>' +
                 '<td class="p-3"><input type="text" class="staff-name-field w-24 p-2 border rounded font-bold" value="' + esc(e.name) + '" placeholder="名字"></td>' +
-                '<td class="p-3"><select class="staff-role-field p-2 border rounded text-xs">' + roleOptions + '</select></td>' +
+                '<td class="p-3"><select class="staff-role-field p-2 border rounded text-xs">' + roleOptions + '</select>' +
+                '<label class="block mt-1 text-[11px] whitespace-nowrap"><input type="checkbox" class="staff-noschedule-checkbox"' + (e.noSchedule ? ' checked' : '') + '> 不排班・只接指定</label></td>' +
                 '<td class="p-3"><input type="text" class="staff-shops-field w-36 p-2 border rounded text-xs" value="' + esc(e.p_shops || '') + '" placeholder="F79A, G2, G38A"></td>' +
                 '<td class="p-3"><input type="text" class="staff-times-field w-40 p-2 border rounded text-xs" value="' + esc(e.times || '') + '" placeholder="12:00, 11:00, 13:00"></td>' +
                 '<td class="p-3"><div class="flex flex-wrap gap-2 text-xs font-bold">' +
@@ -921,9 +927,11 @@
                 const rawShops = get('.staff-shops-field'), rawTimes = get('.staff-times-field');
                 const rawSkills = Array.from(r.querySelectorAll('.staff-skill-checkbox:checked')).map(function (x) { return x.value; }).join(', ');
                 const skills = normalizeSkillsInput(rawSkills);
+                const noSchedule = !!(r.querySelector('.staff-noschedule-checkbox') && r.querySelector('.staff-noschedule-checkbox').checked);
                 const e = {
                     id: get('.staff-id-field'), name: C.normalizeName(get('.staff-name-field')), role: get('.staff-role-field'),
-                    p_shops: C.migratePShops(rawShops), times: C.normalizeTimesString(rawTimes), skills: skills.value,
+                    p_shops: C.migratePShops(rawShops) || (noSchedule ? 'G38A' : ''), times: C.normalizeTimesString(rawTimes), skills: skills.value,
+                    noSchedule,
                     _origName: r.getAttribute('data-orig-name') || '', _origId: r.getAttribute('data-orig-id') || ''
                 };
                 if (!e.name && !e.id && !rawShops && !rawTimes && !rawSkills) return; // 全空新行略過
@@ -932,7 +940,7 @@
                 if (seenName[e.name]) errors.push('重複姓名：' + e.name); seenName[e.name] = 1;
                 if (e.id && seenId[e.id]) errors.push('重複工號：' + e.id); if (e.id) seenId[e.id] = 1;
                 if (!e.p_shops) errors.push(e.name + ' 未有有效分店（F79A/G2/G38A）');
-                if (!e.times) errors.push(e.name + ' 未有有效上班時間');
+                if (!e.times && !e.noSchedule) errors.push(e.name + ' 未有有效上班時間');
                 const badShops = rawShops.split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean)
                     .filter(tok => !(C.migrateShopName && C.migrateShopName(tok)));
                 if (badShops.length && e.p_shops) warnings.push(e.name + ' 嘅分店「' + badShops.join('、') + '」唔認得，儲存時會被丟棄');
@@ -956,7 +964,10 @@
                         || {};
                     const clean = Object.assign({}, e);
                     delete clean._origName; delete clean._origId;
-                    return Object.assign({}, o, clean, { password: o.password || '' });
+                    const specialInfo = C.specialStaffInfo ? C.specialStaffInfo(clean.name) : null;
+                    return Object.assign({}, o, clean, { password: o.password || '',
+                        noSchedule: !!(clean.noSchedule || specialInfo),
+                        specialRole: o.specialRole || (specialInfo ? specialInfo.specialRole : '') });
                 });
                 await withTimeout(dbRef('employees').set(toSave), 10000, '儲存員工名單');
                 dirty.staff = false;
@@ -1817,7 +1828,7 @@
                 const prev = st.value;
                 st.innerHTML = C.migrateEmployees(employees).map(e =>
                     '<option value="' + esc(e.name) + '">' + esc(staffCode(e.name)) + ' ' + esc(e.name) +
-                    (e.role === '學徒' ? '（學徒）' : '') + '｜' +
+                    (e.role === '學徒' ? '（學徒）' : e.noSchedule ? '（不排班・' + (e.specialRole || e.role) + '）' : '') + '｜' +
                     esc(C.employeeSkills(e).map(function (x) { return C.SKILL_LABELS[x]; }).join('、')) + '</option>').join('');
                 if (prev) st.value = prev;
             }

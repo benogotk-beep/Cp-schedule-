@@ -6,8 +6,8 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title id="web-title-tag">分店智能排班系統 V12.4.9-三店測試版</title>
-    <link rel="stylesheet" href="style-test.css?v=12.4.9">
+    <title id="web-title-tag">分店智能排班系統 V12.4.11-三店測試版</title>
+    <link rel="stylesheet" href="style-test.css?v=12.4.11">
     
     <!-- 🔮 1. 全域安全自鎖樣式 (解決導航鎖定與選單消失衝突) -->
     <style>
@@ -151,7 +151,7 @@
         </div>
     </div>
 
-    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.4.9 — 資料與正式版完全分開，唔會影響正式排班</div>
+    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.4.11 — 資料與正式版完全分開，唔會影響正式排班</div>
     <nav style="display:flex;gap:8px;margin-bottom:10px"><a href="test.html" aria-current="page" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="admin-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a></nav>
 
     <!-- 🏷️ 標籤導航列 -->
@@ -180,7 +180,7 @@
         </div>
 
         <div class="card">
-            <div class="title" id="page-main-title">分店智能排班系統 V12.4.9-三店測試版</div>
+            <div class="title" id="page-main-title">分店智能排班系統 V12.4.11-三店測試版</div>
             <div class="date-panel">
                 <select id="schedule-year-select" class="select-yr" onchange="handleDateContextChange()"></select>
                 <select id="schedule-month-select" class="select-mo" onchange="handleDateContextChange()"></select>
@@ -407,8 +407,8 @@
     <div id="tab-bookings" style="display: none !important;"><div id="live-bookings-container"></div></div>
 
     <!-- 2. 原生 App.js 動態排班系統主程式載入 -->
-    <script src="shared-test.js?v=12.4.9"></script>
-    <script src="app-test.js?v=12.4.9"></script>
+    <script src="shared-test.js?v=12.4.11"></script>
+    <script src="app-test.js?v=12.4.11"></script>
 
     <!-- 3. 🔮 100% 安全與舊版設備相容 ES5 守護腳本 -->
     <script>
@@ -920,6 +920,34 @@
                         window.showSafeAlert('🔒 已鎖定', '過去日子嘅放假記錄唔可以修改。', '🛡️');
                         return;
                     }
+                    // V12.4.10：員工只可申報今個月同下個月，下下個月未開放（避免提早自動批）
+                    if (state.currentRole === 'employee' &&
+                        (state.currentYear * 12 + state.currentMonth) > (now.getFullYear() * 12 + now.getMonth() + 2)) {
+                        window.showSafeAlert('🔒 未開放申報', '員工只可以申報今個月同下個月嘅假期，下下個月要等下個月先申報。', '🛡️');
+                        return;
+                    }
+                    // V12.4.10：待審申請撤回（草稿未揀嗰日 + 有待審 = 撳掣撤回）
+                    var pendingKeys = Object.keys(state.pendingApprovals || {}).filter(function(k) {
+                        var it = state.pendingApprovals[k];
+                        return it && it.name === name && Number(it.day) === day;
+                    });
+                    var draftNow = window.holidayStatusForDay(state.localHolidaysDraft[name], day);
+                    var approvedNow = window.holidayStatusForDay(state.holidays[name], day);
+                    if (state.currentRole === 'employee' && pendingKeys.length && draftNow === null && approvedNow === null) {
+                        if (!window.confirm('撤回 ' + day + ' 號嘅放假申請？撤回後管理員唔會再審批呢日。')) return;
+                        var mk = window.getActiveMonthKey();
+                        Promise.all(pendingKeys.map(function(k) {
+                            return window.cloudWrite(window.DB_PREFIX + 'pending_approvals/' + mk + '/' + k, 'remove', null);
+                        })).then(function() {
+                            pendingKeys.forEach(function(k) { delete state.pendingApprovals[k]; });
+                            if (typeof window.showToastMessage === 'function') window.showToastMessage('↩️ 已撤回 ' + day + ' 號放假申請。');
+                            if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
+                            if (typeof window.renderPendingApprovalsBox === 'function') window.renderPendingApprovalsBox();
+                        }).catch(function(err) {
+                            if (typeof window.reportWriteError === 'function') window.reportWriteError('撤回放假申請', err);
+                        });
+                        return;
+                    }
                     if (typeof window.markHolidaysDraftDirty === 'function') window.markHolidaysDraftDirty(name);
 
                     var dayKey = "day_" + day;
@@ -1251,6 +1279,11 @@
                     }
                     var monthKey = window.getActiveMonthKey();
                     var realToday = new Date();
+                    if (state.currentRole === 'employee' &&
+                        (state.currentYear * 12 + state.currentMonth) > (realToday.getFullYear() * 12 + realToday.getMonth() + 2)) {
+                        window.showSafeAlert('🔒 未開放申報', '員工只可以申報今個月同下個月嘅假期，下下個月要等下個月先申報。', '🛡️');
+                        return;
+                    }
                     var realDayNum = realToday.getDate();
                     var realMonthNum = realToday.getMonth() + 1;
                     var realYearNum = realToday.getFullYear();
@@ -1259,7 +1292,11 @@
                     state.holidays = state.holidays || {};
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
                     var normDays = function(arr) { return window.normalizeDayList(arr); }; // 保留 "28B" 只做預約
-                    var originalHols = normDays(state.holidays[staffName]);
+                    // V12.4.10 並發：diff 以草稿基準計，套用落最新已批准表，
+                    // 期間管理員新批嘅日子唔會俾員工舊草稿誤判取消。
+                    var latestApprovedHols = normDays(state.holidays[staffName]);
+                    var baseHols = (typeof window.holidaysDraftBaseFor === 'function') ? window.holidaysDraftBaseFor(staffName) : null;
+                    var originalHols = baseHols ? normDays(baseHols) : latestApprovedHols;
                     var draftHols = normDays(state.localHolidaysDraft[staffName]);
                     var removedDays = originalHols.map(window.holidayEntryDay)
                         .filter(function(dy) { return window.holidayStatusForDay(draftHols, dy) === null; });
@@ -1311,8 +1348,16 @@
                         var leaveLimit = null;
                         if (empInfo && empInfo.role === 'Part-time') leaveLimit = window.settingNum(state.settings && state.settings.maxPtLeave, 10);
                         else if (empInfo) leaveLimit = window.settingNum(state.settings && state.settings.maxFtLeave, 4); // 學徒暫跟全職上限（待 Chan 確認）
-                        if (leaveLimit !== null && draftHols.length > leaveLimit) {
-                            window.showSafeAlert('⚠️ 超出放假上限', staffName + ' 每月放假上限係 ' + leaveLimit + ' 天，而家揀咗 ' + draftHols.length + ' 天，請減少後再儲存（如需例外請聯絡管理員）。', '🛡️');
+                        var pendingDistinctDays = {};
+                        Object.keys(state.pendingApprovals || {}).forEach(function(k) {
+                            var it = state.pendingApprovals[k];
+                            if (it && it.name === staffName && it.day !== undefined &&
+                                window.holidayStatusForDay(draftHols, Number(it.day)) === null &&
+                                window.holidayStatusForDay(latestApprovedHols, Number(it.day)) === null) pendingDistinctDays[Number(it.day)] = true;
+                        });
+                        var totalLeaveDays = draftHols.length + Object.keys(pendingDistinctDays).length;
+                        if (leaveLimit !== null && totalLeaveDays > leaveLimit) {
+                            window.showSafeAlert('⚠️ 超出放假上限', staffName + ' 每月放假上限係 ' + leaveLimit + ' 天，而家揀咗 ' + draftHols.length + ' 天' + (Object.keys(pendingDistinctDays).length ? '，另有 ' + Object.keys(pendingDistinctDays).length + ' 天待審批' : '') + '，合共 ' + totalLeaveDays + ' 天，請減少後再儲存（如需例外請聯絡管理員）。', '🛡️');
                             return;
                         }
                         // 取消已批准假期即時生效（現行規則，待確認）：先確認
@@ -1412,7 +1457,7 @@
                         if (window.isManpowerShortageOnDay(dy, staffName) || isAfterLockDay) pendingDays.push(dy);
                         else autoApprovedDays.push(dy);
                     });
-                    var nextApprovedHolidays = originalHols.filter(function(e) { return removedDays.indexOf(window.holidayEntryDay(e)) === -1; });
+                    var nextApprovedHolidays = latestApprovedHols.filter(function(e) { return removedDays.indexOf(window.holidayEntryDay(e)) === -1; });
                     autoApprovedDays.forEach(function(dy) {
                         nextApprovedHolidays = window.setHolidayDayStatus(nextApprovedHolidays, dy,
                             window.holidayStatusForDay(draftHols, dy));
@@ -1428,39 +1473,47 @@
                     });
                     state.holidays[staffName] = nextApprovedHolidays;
 
-                    var alreadyPendingDays = {};
-                    Object.keys(state.pendingApprovals || {}).forEach(function(k) {
-                        var item = state.pendingApprovals[k];
-                        if (item && item.name === staffName && item.day !== undefined) alreadyPendingDays[Number(item.day)] = true;
-                    });
-                    var newPendingDays = pendingDays.filter(function(d) { return !alreadyPendingDays[d]; });
+                    // V12.4.10：待審用確定性 key（員工+日），重複提交只更新類型/理由，
+                    // 唔會重複入單；舊隨機 key 重用第一個、清走重複。
                     var writes = baseWrites(nextApprovedHolidays);
-                    newPendingDays.forEach(function(pd) {
-                        writes.push({
-                            path: window.DB_PREFIX + 'pending_approvals/' + monthKey, op: 'push',
-                            value: {
-                                name: staffName, day: pd,
-                                leaveType: window.holidayStatusForDay(draftHols, pd) === 'booking_only' ? 'booking_only' : 'leave',
-                                reason: state.notes[staffName]['day_' + pd] || '',
-                                timestamp: (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
-                                    ? firebase.database.ServerValue.TIMESTAMP : Date.now()
-                            },
-                            label: staffName + ' ' + pd + '號待審申請'
+                    var pendingWritesMeta = [];
+                    pendingDays.forEach(function(pd) {
+                        var existingKeys = Object.keys(state.pendingApprovals || {}).filter(function(k) {
+                            var item = state.pendingApprovals[k];
+                            return item && item.name === staffName && Number(item.day) === pd;
                         });
+                        var safeName = String(staffName).replace(/[.#$\[\]\/]/g, '_');
+                        var key = existingKeys.length ? existingKeys[0] : (safeName + '_day_' + pd);
+                        var value = {
+                            name: staffName, day: pd,
+                            leaveType: window.holidayStatusForDay(draftHols, pd) === 'booking_only' ? 'booking_only' : 'leave',
+                            reason: state.notes[staffName]['day_' + pd] || '',
+                            timestamp: (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
+                                ? firebase.database.ServerValue.TIMESTAMP : Date.now()
+                        };
+                        writes.push({
+                            path: window.DB_PREFIX + 'pending_approvals/' + monthKey + '/' + key, op: 'set',
+                            value: value, label: staffName + ' ' + pd + '號待審申請'
+                        });
+                        existingKeys.slice(1).forEach(function(dupKey) {
+                            writes.push({
+                                path: window.DB_PREFIX + 'pending_approvals/' + monthKey + '/' + dupKey, op: 'remove',
+                                value: null, label: staffName + ' ' + pd + '號重複待審清理'
+                            });
+                            pendingWritesMeta.push({ key: dupKey, value: null });
+                        });
+                        pendingWritesMeta.push({ key: key, value: value });
                     });
                     // 嚴重-3：離線經 outbox 排隊（有 SDK 時亦入 SDK 佇列），重連上傳
                     window.cloudWriteMany(writes).then(function(result) {
+                        // 本地待審狀態即時同步，唔等 listener（outbox 期間 listener 會跳過，
+                        // 唔同步就會重複提交/畫面唔顯示待審）
+                        state.pendingApprovals = state.pendingApprovals || {};
+                        pendingWritesMeta.forEach(function(m) {
+                            if (m.value === null) delete state.pendingApprovals[m.key];
+                            else state.pendingApprovals[m.key] = m.value;
+                        });
                         if (!window.database) {
-                            // 真本地模式：待審申請存本地
-                            state.pendingApprovals = state.pendingApprovals || {};
-                            newPendingDays.forEach(function(pd) {
-                                state.pendingApprovals['local_' + staffName + '_' + pd + '_' + Date.now()] = {
-                                    name: staffName, day: pd,
-                                    leaveType: window.holidayStatusForDay(draftHols, pd) === 'booking_only' ? 'booking_only' : 'leave',
-                                    reason: state.notes[staffName]['day_' + pd] || '',
-                                    timestamp: Date.now()
-                                };
-                            });
                             try { localStorage.setItem(window.DB_PREFIX + 'pending_approvals_' + monthKey, JSON.stringify(state.pendingApprovals)); } catch (e) {}
                         }
                         finishSuccess(result, nextApprovedHolidays, pendingDays);
