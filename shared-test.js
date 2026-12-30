@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.12-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.13-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -62,7 +62,7 @@ const SKILL_SYNONYMS = { nail:'nail', nails:'nail', '美甲':'nail', '指甲':'n
   brows:'brows', brow:'brows', eyebrow:'brows', '紋繡':'brows', '紋眉':'brows', '霧眉':'brows', '眉毛':'brows', '眉':'brows' };
 const DEFAULT_LASH_STAFF = ['AMY','慧嫻','妙妙','阿平'];
 const DEFAULT_BROWS_STAFF = ['文君','慧嫻'];
-// V12.4.12 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
+// V12.4.13 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
 // 只接客人/管理員指定預約。阿靈（老闆）、巧（主要招待）技能未確認，暫定三項都可指定；
 // 小月係專門紋眉，只設定 brows，其他服務會出技能警告（管理員確認先可手動派）。
 const SPECIAL_STAFF = {
@@ -906,8 +906,8 @@ function hkTodayStr(nowMs){const p=hkDateParts(nowMs==null?Date.now():nowMs);ret
 function hkNowParts(nowMs){return hkDateParts(nowMs==null?Date.now():nowMs);}
 // 日期+時間以香港時間解讀（香港 UTC+8、無夏令時間），回傳 epoch ms
 function hkDateTimeMs(dateStr,timeStr){const p=parseDate(dateStr);if(!p)return NaN;const mins=timeToMinutes(extractTime(timeStr)||'00:00');return Date.UTC(p.year,p.month-1,p.day,Math.floor(mins/60)-8,mins%60);}
-// V12.4.2 電話頭5位鎖定（Chan 規則）：客人/店員照填全號都得，但系統儲存同顯示
-// 只留本地號碼頭 5 位，任何路徑都唔可以存到完整號碼。
+// 電話規則（Chan 2026-12-30 更新）：完整號碼只可存入 CRM profile 嘅 fullPhone
+// 欄位（管理員確認後先顯示）；預約紀錄、所有畫面/搜尋/報告/AI/外傳一律只用頭5位。
 // normalizePhone 係全系統唯一入口：去非數字 -> 去 00852/852 區號前綴（長度>5 先去，
 // 咁啱 5 位嘅頭5位就算以 852 開頭都原樣保留）-> 只回傳頭 5 位。
 // 注意取捨：本地號碼本身以 852 開頭又填足 6–8 位，會被當成連區號輸入；
@@ -920,6 +920,15 @@ function normalizePhone(phone){
 }
 // 顯示一律經呢度：舊紀錄就算仲存住完整號碼，畫面都只出頭 5 位（清理前已遮蔽）。
 function displayPhone(phone){return normalizePhone(phone);}
+// 完整本地號碼正規化：只供 CRM fullPhone 儲存用，唔可以用喺顯示/預約/AI。
+// 接受 8 位本地號碼或連 852/00852 區號；不足 8 位回傳 ''（唔當完整號碼）。
+function normalizeFullPhone(phone){
+  let d=String(phone==null?'':phone).replace(/[^\d]/g,'');
+  if(d.startsWith('00852')&&d.length>8)d=d.slice(5);
+  else if(d.startsWith('852')&&d.length>8)d=d.slice(3);
+  return /^[2-9]\d{7}$/.test(d)?d:'';
+}
+function hasFullPhone(rec){return !!(rec&&normalizeFullPhone(rec.fullPhone));}
 // 有效 = 正規化後啱啱 5 位、首位 2–9（手提 4–9；2/3 字頭座機頭5位亦接受，
 // 唔好因為座機就擋預約；0/1 開頭視為填錯）。填多過 5 位會自動截斷，唔當錯。
 function isValidHKPhone(phone){return /^[2-9]\d{4}$/.test(normalizePhone(phone));}
@@ -1112,7 +1121,7 @@ function validateCandidate(context,candidate,excludeId){
     if(candidateMs>maxMs)reasons.push('只可以預約未來 '+settings.advanceDays+' 日內');
   }
   if(candidate.phone&&String(candidate.phone).trim()&&!isValidHKPhone(candidate.phone))
-    reasons.push('請填電話頭5位（系統只儲存頭5位）');
+    reasons.push('請填電話頭5位（預約只儲存頭5位）');
   const bookings=(context.bookings||[]).filter(b=>b.date===candidate.date&&!isExcludedBooking(b,excludeId)&&isActiveBooking(b,nowMs));
   // 舊紀錄 start 解析唔到（invalidStart）：保守當全日阻擋該師傅/座位/電話，唔好隱形放行
   const bInterval=b=>{
@@ -1399,6 +1408,7 @@ function mergeProfileRecords(a,b){
     const bv=b[k], av=out[k];
     if(bv==null||bv==='')return;
     if(av==null||av===''){out[k]=bv;return;}
+    if(k==='fullPhone'){if(!normalizeFullPhone(av)&&normalizeFullPhone(bv))out[k]=normalizeFullPhone(bv);return;}
     if(k==='status'){if(bv==='Active Booker')out[k]=bv;return;}
     if(k==='timestamp'||k==='createdAt'||k==='updatedAt'){out[k]=Math.max(Number(av)||0,Number(bv)||0);return;}
     if(typeof av==='number'&&typeof bv==='number'){out[k]=Math.max(av,bv);return;}
@@ -1411,21 +1421,25 @@ function mergeProfileRecords(a,b){
   });
   return out;
 }
-// 單一 profile 內容清理：所有文字欄位截長數字串，phone 類欄位只留頭5位。
+// 單一 profile 內容清理：文字截長數字串；fullPhone 保留完整（CRM 專用），
+// 其他 phone 類欄位只留頭5位。fullPhone 無效就剔除，唔留半截號碼。
 function scrubProfileRecord(rec){
   const out={};
   Object.keys(rec||{}).forEach(k=>{
     const v=rec[k];
-    if(/phone/i.test(k)&&typeof v!=='object')out[k]=normalizePhone(v);
+    if(k==='fullPhone'){const f=normalizeFullPhone(v);if(f)out.fullPhone=f;}
+    else if(/phone/i.test(k)&&typeof v!=='object')out[k]=normalizePhone(v);
     else if(typeof v==='string')out[k]=scrubLongDigits(v);
     else out[k]=v;
   });
+  // phone 欄位本身填咗完整號碼時，順手抽去 fullPhone（匯入相容），phone 只留頭5位
+  if(!out.fullPhone){const f=normalizeFullPhone((rec||{}).phone);if(f)out.fullPhone=f;}
   return out;
 }
 // profiles 節點清理/匯入共用：key 一律改做電話頭5位，撞 key 合併。
 // key 無數字或正規化後不足 5 位就保留原 key（唔作號碼），但內容照截。
 function cleanProfilesNode(rawProfiles){
-  const out={}; const counts={scanned:0,rekeyed:0,merged:0,changed:0};
+  const out={}; const counts={scanned:0,rekeyed:0,merged:0,changed:0,fullPhoneStored:0,fullPhoneConflict:0};
   Object.keys(rawProfiles||{}).forEach(key=>{
     const rec=rawProfiles[key];
     if(!rec||typeof rec!=='object')return;
@@ -1434,9 +1448,15 @@ function cleanProfilesNode(rawProfiles){
     const newKey=first5.length===5?first5:key;
     if(newKey!==key)counts.rekeyed++;
     const cleaned=scrubProfileRecord(rec);
+    const keyFull=normalizeFullPhone(key);
+    if(keyFull&&!cleaned.fullPhone)cleaned.fullPhone=keyFull;
     if(JSON.stringify(cleaned)!==JSON.stringify(rec)||newKey!==key)counts.changed++;
-    if(out[newKey]){counts.merged++;out[newKey]=mergeProfileRecords(out[newKey],cleaned);}
-    else out[newKey]=cleaned;
+    if(out[newKey]){
+      counts.merged++;
+      if(out[newKey].fullPhone&&cleaned.fullPhone&&out[newKey].fullPhone!==cleaned.fullPhone)counts.fullPhoneConflict++;
+      out[newKey]=mergeProfileRecords(out[newKey],cleaned);
+    } else out[newKey]=cleaned;
+    if(out[newKey].fullPhone)counts.fullPhoneStored=Object.values(out).filter(r=>r.fullPhone).length;
   });
   return {profiles:out,counts};
 }
@@ -1463,6 +1483,45 @@ function cleanBookingsNode(rawBookings){
   };
   return {bookings:walk(rawBookings||{}),counts};
 }
+// CRM 匯入（WhatsApp 客戶整合用）：接受陣列或 {profiles:{...}}；完整號碼只入
+// profile.fullPhone，key 同所有顯示欄位只用頭5位。回傳待寫 profiles + 統計/警告，
+// 警告唔含完整號碼。唔寫預約節點。
+function buildCrmImport(input){
+  let list=[];
+  if(Array.isArray(input))list=input;
+  else if(input&&Array.isArray(input.customers))list=input.customers;
+  else if(input&&input.profiles&&typeof input.profiles==='object')
+    list=Object.keys(input.profiles).map(k=>Object.assign({},input.profiles[k],{phone:(input.profiles[k]||{}).phone||k}));
+  else if(input&&typeof input==='object')
+    list=Object.keys(input).filter(k=>input[k]&&typeof input[k]==='object').map(k=>Object.assign({},input[k],{phone:input[k].phone||k}));
+  const raw={}; const warnings=[]; let skipped=0;
+  list.forEach((rec,i)=>{
+    if(!rec||typeof rec!=='object'){skipped++;return;}
+    const full=normalizeFullPhone(rec.fullPhone||rec.phone||rec.whatsapp||'');
+    const first5=normalizePhone(rec.phone||rec.fullPhone||rec.whatsapp||'');
+    if(first5.length!==5){skipped++;warnings.push('第 '+(i+1)+' 筆無有效電話，已跳過');return;}
+    const clean=scrubProfileRecord(Object.assign({},rec,{phone:first5}));
+    if(full)clean.fullPhone=full;
+    if(raw[first5]&&raw[first5].fullPhone&&clean.fullPhone&&raw[first5].fullPhone!==clean.fullPhone)
+      warnings.push('電話頭5位 '+first5+' 有兩個唔同完整號碼，保留第一個，請人手核對');
+    raw[first5]=raw[first5]?mergeProfileRecords(raw[first5],clean):clean;
+  });
+  return {profiles:raw,counts:{total:list.length,imported:Object.keys(raw).length,skipped,
+    fullPhoneStored:Object.values(raw).filter(r=>r.fullPhone).length},warnings};
+}
+// 寫入 CRM 匯入：逐個 profile transaction 合併（唔洗走已有資料），只寫 profiles。
+function importCrmProfiles(database,input){
+  const built=buildCrmImport(input);
+  const keys=Object.keys(built.profiles);
+  let i=0;
+  const step=()=>{
+    if(i>=keys.length)return Promise.resolve(Object.assign({ok:true},built));
+    const k=keys[i++];
+    return database.ref(DB_PREFIX+'profiles/'+k).transaction(current=>
+      mergeProfileRecords(scrubProfileRecord(current||{}),built.profiles[k])).then(step);
+  };
+  return step();
+}
 // 清理預覽統計（admin 確認對話用）：只計數，唔寫入。
 function planPhoneCleanup(rawBookings,rawProfiles){
   const b=cleanBookingsNode(rawBookings||{});
@@ -1470,6 +1529,7 @@ function planPhoneCleanup(rawBookings,rawProfiles){
   return {bookingScanned:b.counts.scanned,bookingChanged:b.counts.changed,
     profileScanned:pr.counts.scanned,profileChanged:pr.counts.changed,
     profileRekeyed:pr.counts.rekeyed,profileMerged:pr.counts.merged,
+    fullPhoneStored:pr.counts.fullPhoneStored||0,fullPhoneConflict:pr.counts.fullPhoneConflict||0,
     totalChanged:b.counts.changed+pr.counts.changed};
 }
 // 執行清理：兩個節點各自 transaction（讀-改-寫原子化，唔會洗走清理期間新入嘅預約），
@@ -1660,7 +1720,7 @@ function parseReminderItem(item, employeesInput, settings){
   const remarksParts = ['提醒事項原文：「'+scrubLongDigits(title)+'」'];
   if(noteWords.length) remarksParts.push('注意事項：'+noteWords.join('、'));
   if(deposit) remarksParts.push('已收定金現金 '+deposit);
-  if(phone) remarksParts.push('電話頭5位 '+phone+'（系統只儲存頭5位）');
+  if(phone) remarksParts.push('電話頭5位 '+phone+'（預約只儲存頭5位）');
   const base = { date, start, customer:scrubLongDigits(cust), phone, deposit, serviceLabel,
     remarks:remarksParts.join('；'), originalTitle:scrubLongDigits(title), warnings };
   const mk = (staffName, svcIds, label, suffix, extraWarn) => Object.assign({}, base, {
@@ -1848,9 +1908,9 @@ global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,D
  migrateDayOverride,escapeHtml,computeTechTargets,parseEmployeeTimes,timeToMinutes,minsToTime,extractTime,parseDate,formatDate,addDays,
  mergeSettings,servicesWithSettings,serviceDuration,employeeCanDo,SKILL_CATEGORIES,SKILL_LABELS,SKILL_SYNONYMS,DEFAULT_LASH_STAFF,DEFAULT_BROWS_STAFF,normalizeSkillToken,normalizeSkillsInputShared,defaultSkillsForEmployee,employeeSkills,formatSkills,serviceCategories,missingSkillCategories,skillAssignmentWarnings,recommendBookingAssignees,computeSchedule,flattenBookings,normalizeStatus,isActiveBooking,
  validateCandidate,findAvailableSlots,summarizeBookingsByShop,bookingRecord,createBookingAtomic,updateBookingStatus,
- hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
+ hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,normalizeFullPhone,hasFullPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
  confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
  SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport,
- leaveBookingConflicts,formatLeaveBookingConflicts,movementGapWarnings,customerOverlapWarnings,isSimultaneousBooking,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
+ leaveBookingConflicts,formatLeaveBookingConflicts,movementGapWarnings,customerOverlapWarnings,isSimultaneousBooking,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,buildCrmImport,importCrmProfiles,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);

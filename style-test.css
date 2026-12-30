@@ -113,7 +113,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .holiday-display-dot.booking-only { background: #ea580c; color: white; }
 .holiday-display-dot.draft-booking-only { background: #fff7ed; color: #c2410c; border: 2px dashed #ea580c; font-size: 9px; }
 
-/* V12.4.12 版面去蕪存菁：ⓘ 說明預設收起 */
+/* V12.4.13 版面去蕪存菁：ⓘ 說明預設收起 */
 .info-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;border-radius:50%;border:1px solid #fbcfe8;background:#fff;color:#db2777;font-size:15px;line-height:1;cursor:pointer;vertical-align:middle;padding:0}
 .info-btn[aria-expanded="true"]{background:#db2777;color:#fff}
 .help-text{font-size:12px;color:#64748b;line-height:1.6;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin:8px 0;text-align:left;font-weight:normal}

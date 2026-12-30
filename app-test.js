@@ -1,5 +1,5 @@
 /**
-* 🔮 水晶閣排班 V12.4.12 測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 水晶閣排班 V12.4.13 測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "水晶閣排班 V12.4.12 測試版",
+webTitle: "水晶閣排班 V12.4.13 測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -50,7 +50,7 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.12 測試版";
+const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.13 測試版";
 const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版", "分店智能排班系統 V12.4.2-三店測試版", "分店智能排班系統 V12.4.3-三店測試版", "分店智能排班系統 V12.4.4-三店測試版", "分店智能排班系統 V12.4.5-三店測試版", "分店智能排班系統 V12.4.6-三店測試版", "分店智能排班系統 V12.4.7-三店測試版", "分店智能排班系統 V12.4.8-三店測試版", "分店智能排班系統 V12.4.9-三店測試版", "分店智能排班系統 V12.4.10-三店測試版", "分店智能排班系統 V12.4.11-三店測試版", "水晶閣排班 V12.4.11 測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
@@ -2863,7 +2863,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.12-三店測試版',
+        backupVersion: 'V12.4.13-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,
@@ -3082,13 +3082,13 @@ var c = plan.counts[name];
 var detail = '';
 if (name === 'employees') detail = '（' + c + ' 人，店舖已遷移做三店，密碼唔會複製）';
 else if (c && c.months !== undefined) detail = '（' + c.months + ' 個月份）';
-else if (name === 'profiles') detail = '（' + c + ' 位顧客，電話只留頭5位）';
+else if (name === 'profiles') detail = '（' + c + ' 位顧客，平時顯示頭5位，完整號碼只存 CRM）';
 else if (name === 'settings') detail = '（保留測試版管理員密碼）';
 lines.push('• ' + labels[name] + detail);
 });
 var msg = '將會由正式版複製以下資料入測試區，覆蓋測試區現有嘅同類資料：\n\n' + lines.join('\n')
 + '\n\n唔會複製：正式版任何密碼（管理員/員工）。測試版登入密碼不變。'
-+ '\n顧客電話匯入時只留頭5位，完整號碼唔會入測試區。'
++ '\n顧客完整號碼只會入 CRM fullPhone（平時顯示頭5位）；⚠️ 測試區 Rules 公開有外洩風險。'
 + '\n正式版資料只會被讀取，唔會被修改。'
 + (denied.length ? '\n\n⚠️ 以下項目讀取被拒，今次唔會匯入：\n• ' + denied.join('\n• ') : '')
 + '\n\n確定匯入？';
