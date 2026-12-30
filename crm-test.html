@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="zh-HK"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>水晶閣客戶</title><script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script><script src="shared-test.js?v=12.4.16"></script>
+<style>body{font-family:-apple-system,sans-serif;background:#fdf2f8;margin:0;padding:8px;color:#1f2937}*{box-sizing:border-box}
+nav{display:flex;gap:6px;position:sticky;top:0;background:#fdf2f8;padding:6px 0;z-index:9}nav a{flex:1;min-width:0;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px 2px;border-radius:12px;white-space:nowrap}nav a.on{background:#db2777;color:#fff}
+.banner{background:#fef9c3;border:2px solid #eab308;text-align:center;font-weight:bold;padding:8px;border-radius:10px}
+h1{font-size:22px;margin:10px 2px}.bar{display:flex;gap:6px}.bar input{flex:1;min-width:0;padding:12px;border-radius:12px;border:1px solid #f9a8d4;font-size:16px}
+button{min-height:44px;border:none;border-radius:12px;padding:10px 14px;font-weight:800;background:#db2777;color:#fff;cursor:pointer}
+.card{background:#fff;border:1px solid #fce7f3;border-radius:14px;padding:12px;margin:8px 0}.name{font-weight:900;font-size:17px;word-break:break-word}
+.meta{color:#6b7280;font-size:13px;margin-top:3px}.note{font-size:14px;margin-top:6px;white-space:pre-wrap;word-break:break-word}
+.tag{display:inline-block;background:#fce7f3;color:#9d174d;border-radius:99px;padding:2px 8px;font-size:12px;font-weight:700;margin:2px 2px 0 0}
+.detail{display:none;border-top:1px dashed #f9a8d4;margin-top:8px;padding-top:8px}.card.open .detail{display:block}
+#login{position:fixed;inset:0;background:rgba(15,23,42,.95);z-index:99;display:flex;align-items:center;justify-content:center}#login div{background:#fff;padding:24px;border-radius:16px;width:90%;max-width:340px;text-align:center}#login input{width:100%;padding:12px;margin:10px 0;border-radius:10px;border:2px solid #e5e7eb;text-align:center}
+</style></head><body>
+<div id="login"><div><h2>客戶登入</h2><p style="color:#6b7280;font-size:13px">管理員密碼（同排班頁一樣）</p><input type="password" id="pass" placeholder="管理員密碼"><button style="width:100%" onclick="login()">登入</button><p id="msg" style="color:#dc2626;font-size:13px"></p></div></div>
+<div class="banner">🧪 測試版 V12.4.16</div>
+<nav><a href="test.html">📅 排班</a><a href="booking-test.html">💅 預約</a><a class="on" href="crm-test.html">📇 客戶</a><a href="admin-test.html">🔐 管理</a></nav>
+<h1>📇 客戶 <span id="count" style="font-size:14px;color:#9d174d"></span></h1>
+<div class="bar"><input id="q" placeholder="🔍 搜尋姓名／電話頭5位／師傅" oninput="render()"><label style="background:#fff;border:1px solid #f9a8d4;border-radius:12px;padding:12px;font-weight:800;color:#9d174d">📥 匯入<input type="file" id="imp" accept=".json" hidden onchange="doImport()"></label></div>
+<p style="font-size:12px;color:#6b7280">撳客戶卡睇詳情。平時只顯示電話頭5位；完整號碼要管理員確認先顯示。</p>
+<div id="list">載入中…</div>
+<script>
+const firebaseConfig = {
+            apiKey: "AIzaSyCsfaqMDLYAxXMW5ivDHAgJEwnFA5MuvqM",
+            authDomain: "cp-schedule.firebaseapp.com",
+            databaseURL: "https://cp-schedule-default-rtdb.firebaseio.com/",
+            projectId: "cp-schedule",
+            storageBucket: "cp-schedule.firebasestorage.app",
+            messagingSenderId: "136891249500",
+            appId: "1:136891249500:web:f3278b3ce642dc8d454799"
+        };
+const C=window.CPShared;let db=null,profiles={};
+try{firebase.initializeApp(firebaseConfig);db=firebase.database();}catch(e){}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function isMgr(){try{const s=C.loadLoginSession();return s&&s.role==='manager';}catch(e){return false;}}
+function login(){db.ref(C.DB_PREFIX+'settings').once('value').then(s=>{const v=s.val()||{};if(document.getElementById('pass').value===v.passManager){C.saveLoginSession('manager','admin','');start();}else document.getElementById('msg').textContent='密碼唔啱';});}
+function start(){document.getElementById('login').style.display='none';db.ref(C.DB_PREFIX+'profiles').on('value',s=>{profiles=s.val()||{};render();},e=>{document.getElementById('list').textContent='載入失敗：'+e.message;});}
+function rows(){const m={};Object.entries(profiles).forEach(([k,raw])=>{if(!raw||typeof raw!=='object')return;const p=C.scrubProfileRecord(raw);const phone=C.normalizePhone(k)||k;const key=phone||k;const cur=m[key]||{key,phone,name:'',teacher:'',style:'',traits:'',notes:'',stamps:'',hasFull:false,ts:0};
+cur.name=cur.name||p.customerName||p.name||'';cur.teacher=cur.teacher||p.lastTeacher||p.preferredTeacher||'';cur.style=[cur.style,p.preferredStyle].filter(Boolean).join('；');cur.traits=[cur.traits,p.traits].filter(Boolean).join('；');cur.notes=[cur.notes,p.notes].filter(Boolean).join('；');cur.stamps=cur.stamps||p.stamps||'';cur.hasFull=cur.hasFull||!!p.fullPhone;cur.ts=Math.max(cur.ts,p.timestamp||0);m[key]=cur;});
+return Object.values(m).sort((a,b)=>b.ts-a.ts);}
+function render(){const q=document.getElementById('q').value.trim().toLowerCase();const all=rows();const list=all.filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
+document.getElementById('count').textContent='共 '+all.length+' 位'+(q?'（符合 '+list.length+'）':'');
+document.getElementById('list').innerHTML=list.length?list.map(r=>`<div class="card" onclick="this.classList.toggle('open')"><div class="name">${esc(r.name||'未命名客戶')}</div><div class="meta">電話頭5位 ${esc(r.phone||'待補')}${r.teacher?' · 指定 '+esc(r.teacher):''}</div>${r.style?`<span class="tag">${esc(r.style)}</span>`:''}${r.stamps?`<span class="tag">印花 ${esc(r.stamps)}</span>`:''}<div class="detail">${r.traits?`<div class="note">喜好：${esc(r.traits)}</div>`:''}${r.notes?`<div class="note">備註：${esc(r.notes)}</div>`:''}${r.hasFull?`<button style="margin-top:8px" onclick="event.stopPropagation();reveal('${esc(r.key)}')">查看完整電話</button>`:'<div class="meta">未有完整號碼</div>'}</div></div>`).join(''):'<p>搵唔到客戶。</p>';}
+function reveal(key){if(!isMgr())return alert('要管理員登入');let full='';Object.entries(profiles).forEach(([k,raw])=>{if((C.normalizePhone(k)||k)===key&&raw.fullPhone)full=C.normalizeFullPhone(raw.fullPhone);});
+if(!full)return alert('未有完整號碼');if(confirm('顯示完整電話？請確保身邊無人睇到。'))prompt('完整電話（可複製）：',full);}
+async function doImport(){const f=document.getElementById('imp').files[0];if(!f)return;try{const data=JSON.parse(await f.text());const b=C.buildCrmImport(data);if(!confirm('匯入 '+b.counts.imported+' 位客戶？完整號碼只存 CRM。'))return;const r=await C.importCrmProfiles(db,data);alert('已匯入 '+r.counts.imported+' 位');}catch(e){alert('匯入失敗：'+e.message);}}
+if(isMgr())start();
+</script></body></html>

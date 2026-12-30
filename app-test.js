@@ -1,5 +1,5 @@
 /**
-* 🔮 水晶閣排班 V12.4.14 測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 水晶閣排班 V12.4.16 測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "水晶閣排班 V12.4.14 測試版",
+webTitle: "水晶閣排班 V12.4.16 測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -50,7 +50,7 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.14 測試版";
+const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.16 測試版";
 const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版", "分店智能排班系統 V12.4.2-三店測試版", "分店智能排班系統 V12.4.3-三店測試版", "分店智能排班系統 V12.4.4-三店測試版", "分店智能排班系統 V12.4.5-三店測試版", "分店智能排班系統 V12.4.6-三店測試版", "分店智能排班系統 V12.4.7-三店測試版", "分店智能排班系統 V12.4.8-三店測試版", "分店智能排班系統 V12.4.9-三店測試版", "分店智能排班系統 V12.4.10-三店測試版", "分店智能排班系統 V12.4.11-三店測試版", "水晶閣排班 V12.4.11 測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
@@ -1057,7 +1057,7 @@ syncDayDropdown();
 
 const holTitle = document.getElementById('holiday-title-text');
 if (holTitle) {
-holTitle.innerText = `${window.state.currentYear}年${window.state.currentMonth}月份放假表 (管理層審閱大表)`;
+holTitle.innerText = `${window.state.currentYear}年${window.state.currentMonth}月放假表`;
 }
 }
 
@@ -2228,7 +2228,7 @@ function renderHolidayTable() {
     tbody.innerHTML = '';
     const totalDays = window.getDaysInMonthFallback(window.state.currentYear, window.state.currentMonth);
     const isManager = window.state.currentRole === 'manager';
-    headerRow.innerHTML += `<th class="sticky-col">員工放假總覽 📊<br><span style="font-size:10px;font-weight:normal;">假=已批准放假　預=放假只做預約（照計放假）　待=草稿新增　刪=草稿取消<br>撳格循環：返工→放假→只做預約→返工；表頭人數按已批准假期+微調計</span></th>`;
+    headerRow.innerHTML += `<th class="sticky-col">員工</th>`;
 
     for (let d = 1; d <= totalDays; d++) {
         const counts = countReport(getDayReport(d));
@@ -2265,7 +2265,7 @@ function renderHolidayTable() {
         }
         const draftNote = JSON.stringify(draft) !== JSON.stringify(approved)
             ? `<span class="count-badge" style="background:#fef3c7;color:#92400e;">草稿 ${draft.length}天</span>` : '';
-        tbody.innerHTML += `<tr><td class="sticky-col"><span class="count-badge">${approved.length}天</span>${draftNote}<b style="font-size:13px;">${escapeHtml(emp.name)}</b></td>${dotsHtml}</tr>`;
+        tbody.innerHTML += `<tr><td class="sticky-col"><span class="count-badge">${approved.length}天</span>${draftNote}<b class="holiday-emp-name">${escapeHtml(emp.name)}</b></td>${dotsHtml}</tr>`;
     });
     tbody.querySelectorAll('.holiday-dot-btn').forEach(btn => {
         btn.addEventListener('click', function() {
@@ -2863,7 +2863,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.14-三店測試版',
+        backupVersion: 'V12.4.16-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,

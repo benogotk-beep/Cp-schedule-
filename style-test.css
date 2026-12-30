@@ -155,3 +155,14 @@ th,td{padding:6px 5px}
  .login-box{width:94%;padding:18px 14px}
  .decision-card{padding:10px}
 }
+
+/* V12.4.16 放假表手機再收窄（Chan 2026-12-31）：名欄 84→60px、說明入 ⓘ、日期格睇多啲 */
+.sticky-col{width:60px;min-width:60px;max-width:60px;padding:4px 2px;font-size:12px;line-height:1.3}
+.sticky-col .count-badge{display:block;margin:0 auto 1px;width:fit-content;padding:0 4px;font-size:9px}
+.holiday-emp-name{display:block;font-size:12px;line-height:1.25;word-break:break-word}
+.holiday-table th,.holiday-table td{padding:3px 2px}
+.holiday-table .holiday-dot-btn{min-width:40px;min-height:40px}
+@media(max-width:480px){
+ .sticky-col{width:60px;min-width:60px;max-width:60px}
+ .holiday-table th,.holiday-table td{padding:3px 2px}
+}
