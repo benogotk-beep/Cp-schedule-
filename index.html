@@ -136,7 +136,7 @@
 
             <button class="login-btn" id="login-submit-btn" onclick="window.triggerGateLogin()" style="width: 100%; padding: 12px; font-weight: bold;">登入</button>
             <div id="login-fail-hint" style="color:var(--danger); font-size:12px; font-weight:bold; margin-top:10px; display:none;">❌ 帳號或密碼錯誤，請重新輸入！</div>
-            <div style="margin-top:10px;text-align:left;font-size:12px;color:#64748b">正式版 <button type="button" class="info-btn" aria-label="登入說明" aria-expanded="false" aria-controls="help-login" onclick="window.toggleHelp('help-login',this)">ⓘ</button><div id="help-login" class="help-text" hidden><span>管理員用帳號 <b>admin</b> 同原本正式版管理員密碼登入。員工用編號同派發密碼登入。</span></div></div>
+            <div style="margin-top:10px;text-align:left;font-size:12px;color:#64748b">正式版 <button type="button" class="info-btn" aria-label="登入說明" aria-expanded="false" aria-controls="help-login" onclick="window.toggleHelp('help-login',this)">ⓘ</button><div id="help-login" class="help-text" hidden><span>用返原本正式版帳號同密碼登入。</span></div></div>
         </div>
     </div>
 
@@ -468,7 +468,7 @@
                     } catch (e) {}
                     if (window.CPShared) {
                         if (role === 'manager') window.CPShared.saveLoginSession('manager', 'admin', '');
-                        else window.CPShared.saveLoginSession('employee', employee.id, employee.name);
+                        else if(employee) window.CPShared.saveLoginSession('employee', employee.id, employee.name);
                     }
                     document.body.classList.toggle('is-manager', role === 'manager');
                     window.safeSetDisplay('login-overlay', 'none');
@@ -476,7 +476,7 @@
                     var rTxt = document.getElementById('role-display-text');
                     if (rTxt) rTxt.innerText = role === 'manager'
                         ? "👑 權限狀態：最高管理層模式（全系統已解鎖）"
-                        : "🔑 目前權限：員工 (" + employee.name + ")";
+                        : "🔑 目前權限：員工 (" + (employee ? employee.name : "") + ")";
                     window.updateNavigationLockState();
                     window.safeSetDisplay('manager-backup-zone', role === 'manager' ? 'block' : 'none');
                     window.safeSetDisplay('btn-restore-auto-id', role === 'manager' ? 'inline-block' : 'none');
@@ -576,7 +576,7 @@
 
                     // 首次設定（嚴重-1/M1）：有雲端 SDK 就必須等設定狀態確認，
                     // 唔理 isCloudMode；pending 一律攔截，離線唔可以繞過。
-                    if (uVal === 'admin' && !globalMgrPass) {
+                    if (uVal.toLowerCase() === 'admin' && !globalMgrPass) {
                         if (hasCloud && loadState === 'pending') {
                             window.__setLoginBusy(true, '⏳ 正在載入雲端設定…');
                             window.showSafeAlert('⏳ 正在載入設定', '雲端設定載入中（未連線或未收到回應），請等連線後再試，避免覆蓋現有管理員密碼。', '🔑');
@@ -638,11 +638,13 @@
                         return e && String(e.id || "").trim() === uVal;
                     })[0];
 
-                    // 中-3：管理員登入必須用 admin 帳號
-                    if (uVal === 'admin') {
-                        if (globalMgrPass && pVal === globalMgrPass) {
-                            window.__completeLogin('manager', null, cloudVerified, '🎉 歡迎回來，親愛的管理員！');
-                        } else if (failHint) {
+                    // 舊正式版相容：帳號名不限，管理員密碼決定管理員權限
+                    if (globalMgrPass && pVal === globalMgrPass) {
+                        window.__completeLogin('manager', null, cloudVerified, '🎉 歡迎回來，親愛的管理員！');
+                        return;
+                    }
+                    if (uVal.toLowerCase() === 'admin') {
+                        if (failHint) {
                             failHint.innerText = '❌ 管理員密碼錯誤，請重新輸入！';
                             failHint.style.display = 'block';
                         }
@@ -660,14 +662,7 @@
 
                     // 嚴重-2：通用密碼必須填員工編號綁定身份，唔再有無名員工
                     if (globalEmpPass && pVal === globalEmpPass) {
-                        if (!matchedEmployee) {
-                            if (failHint) {
-                                failHint.innerText = '❌ 通用密碼登入要填你嘅員工編號做帳號。';
-                                failHint.style.display = 'block';
-                            }
-                            return;
-                        }
-                        window.__completeLogin('employee', matchedEmployee, cloudVerified, '🎉 登入成功！歡迎您，' + matchedEmployee.name + ' 老師');
+                        window.__completeLogin('employee', matchedEmployee || {id:uVal,name:'員工'}, cloudVerified, '🎉 登入成功！');
                         return;
                     }
 
