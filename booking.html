@@ -1,738 +1,525 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>水晶閣智能預約中心 | Crystal Pavilion Appointment Center</title>
-    <!-- Firebase SDK (Compat version) -->
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-    <style>
-        :root { --primary: #db2777; --bg-main: #fdf2f8; --card-border: #fbcfe8; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background-color: var(--bg-main); margin: 0; padding: 12px; color: #1f2937; }
-        .booking-container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 20px; border: 1px solid var(--card-border); padding-bottom: 95px; }
-        .shop-banner { text-align: center; margin-bottom: 16px; border-bottom: 2px dashed var(--card-border); padding-bottom: 12px; }
-        .shop-title { font-size: 19px; font-weight: 800; color: #9d174d; margin: 0; }
-        .shop-subtitle { font-size: 11px; color: #c084fc; font-weight: bold; margin-top: 2px; text-transform: uppercase; }
-        .step-section { background: #fffafc; border: 1px solid #fce7f3; padding: 14px; border-radius: 14px; margin-bottom: 14px; }
-        .step-section.disabled-step { opacity: 0.5; pointer-events: none; }
-        .step-title { font-size: 14px; font-weight: bold; color: #4c0519; margin-bottom: 10px; border-left: 4px solid var(--primary); padding-left: 8px; }
-        .en-sub { font-size: 10px; color: #6b7280; font-weight: normal; display: block; margin-top: 1px; }
-        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-        .check-card { border: 2px solid #e5e7eb; border-radius: 10px; padding: 12px 6px; text-align: center; cursor: pointer; background: white; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-        .check-card input { position: absolute; top: 6px; right: 6px; width: 14px; height: 14px; accent-color: var(--primary); }
-        .check-card.selected { border-color: var(--primary); background: #fdf2f8; }
-        .card-name { font-size: 12px; font-weight: bold; color: #111827; line-height: 1.3; }
-        .addon-card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 2px; text-align: center; cursor: pointer; background: white; font-size: 11px; font-weight: bold; color: #374151; position: relative; }
-        .addon-card input { position: absolute; opacity: 0; }
-        .addon-card.selected { border-color: var(--primary); background: #fff1f2; color: #be185d; }
-        .sub-panel { background: white; border: 1px solid #fbcfe8; border-radius: 12px; padding: 10px; margin-top: 10px; }
-        .sub-panel-title { font-size: 11px; font-weight: bold; color: #be185d; margin-bottom: 6px; background: #fce7f3; padding: 2px 6px; border-radius: 4px; display: inline-block; }
-        .slot-btn { background: white; border: 1px solid #cbd5e1; padding: 8px 2px; text-align: center; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; }
-        .slot-btn.selected { background: var(--primary) !important; color: white !important; border-color: var(--primary) !important; }
-        .slot-btn.review-mode { background: #fef3c7; border-color: #f59e0b; color: #d97706; }
-        .slot-btn:disabled { background: #f1f5f9; color: #cbd5e1; border-color: #e2e8f0; cursor: not-allowed; }
-        .tag-btn { border: 1px solid #cbd5e1; background: white; padding: 6px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer; text-align: center; position: relative; }
-        .tag-btn input { position: absolute; opacity: 0; }
-        .tag-btn.active { background: #fff7ed; border-color: #ea580c; color: #c2410c; }
-        .bottom-sticky-zone { position: fixed; bottom: 0; left: 0; width: 100%; background: white; border-top: 1px solid var(--card-border); padding: 10px 0; box-shadow: 0 -8px 20px rgba(0,0,0,0.05); z-index: 999; }
-        .bottom-inner { max-width: 560px; margin: 0 auto; padding: 0 16px; }
-        .summary-bar { text-align: center; font-weight: bold; font-size: 13px; color: #9d174d; margin-bottom: 6px; }
-        .submit-btn { width: 100%; background: #0d9488; color: white; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer; }
-        .submit-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
-        
-        .modal-overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; }
-        .modal-box { background: white; padding: 24px; border-radius: 16px; max-width: 400px; width: 85%; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.15); border: 2px solid #fbcfe8; }
-        .modal-title { font-size: 18px; font-weight: bold; color: #9d174d; margin-bottom: 12px; }
-        .modal-text { font-size: 13px; color: #4b5563; line-height: 1.5; margin-bottom: 20px; }
-        .modal-btn { background: #25D366; color: white; border: none; padding: 10px 24px; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; width: 100%; }
-        
-        .input-text-field { width: 92%; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-weight: bold; font-size: 14px; outline: none; margin-top: 4px; }
-        .input-text-field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(219,39,119,0.15); }
-    </style>
-</head>
-<body>
-    <div class="booking-container">
-        <div class="shop-banner">
-            <h1 class="shop-title">水晶閣私人定制美容美甲紋綉中心</h1>
-            <div class="shop-subtitle">Crystal Pavilion Beauty & Nail Center</div>
-        </div>
-
-        <!-- STEP 1: 客戶資訊驗證 -->
-        <div class="step-section">
-            <div class="step-title">1. 輸入預約顧客資訊 <span class="en-sub">Customer Information</span></div>
-            <div class="grid-2">
-                <div>
-                    <label style="font-size:11px; font-weight:bold; color:#475569; display:block;">顧客姓名 / Name:</label>
-                    <input type="text" id="cust-name" class="input-text-field" placeholder="姓名 / Nickname" oninput="validateFormProgress()">
-                </div>
-                <div>
-                    <label style="font-size:11px; font-weight:bold; color:#475569; display:block;">手提電話 / Mobile Number:</label>
-                    <input type="tel" id="cust-phone" class="input-text-field" placeholder="91234567" oninput="validateFormProgress()">
-                </div>
-            </div>
-        </div>
-
-        <!-- STEP 2: 選擇日期與人員 -->
-        <div class="step-section">
-            <div class="step-title">2. 選擇日期與服務人員 <span class="en-sub">Select Date & Stylist</span></div>
-            <div class="grid-2">
-                <div>
-                    <label style="font-size:11px; font-weight:bold; color:#475569; display:block; margin-bottom:4px;">預約日期 / Date:</label>
-                    <input type="date" id="booking-date" style="width:90%; padding:8px; border-radius:6px; border:1px solid #cbd5e1; font-weight:bold; font-size:13px;" onchange="handleBookingDateOrStaffChange()">
-                </div>
-                <div>
-                    <label style="font-size:11px; font-weight:bold; color:#475569; display:block; margin-bottom:4px;">指定服務人員 / Stylist:</label>
-                    <select id="booking-staff" style="width:100%; padding:8px; border-radius:6px; border:1px solid #cbd5e1; font-weight:bold; font-size:13px;" onchange="handleBookingDateOrStaffChange()">
-                        <option value="auto">🌟 由系統分配 (Auto Allocate)</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-
-        <!-- STEP 3: 選擇服務項目 -->
-        <div class="step-section">
-            <div class="step-title">3. 選擇服務項目 <span class="en-sub">Select Services</span></div>
-            <div class="grid-3" style="margin-bottom: 10px;">
-                <div class="check-card" id="cate-card-nail" onclick="toggleMainCategory('nail')">
-                    <input type="checkbox" id="main-chk-nail" style="pointer-events:none;">
-                    <span class="card-name">💅 藝術美甲<br><span style="font-size:10px; font-weight:normal; color:#6b7280;">Nail Art</span></span>
-                </div>
-                <div class="check-card" id="cate-card-lash" onclick="toggleMainCategory('lash')">
-                    <input type="checkbox" id="main-chk-lash" style="pointer-events:none;">
-                    <span class="card-name">👁️ 嫁接美睫<br><span style="font-size:10px; font-weight:normal; color:#6b7280;">Eyelash</span></span>
-                </div>
-                <div class="check-card" id="cate-card-brows" onclick="toggleMainCategory('brows')">
-                    <input type="checkbox" id="main-chk-brows" style="pointer-events:none;">
-                    <span class="card-name">✒️ 定制紋綉<br><span style="font-size:10px; font-weight:normal; color:#6b7280;">Brows Tattoo</span></span>
-                </div>
-            </div>
-
-            <!-- 美甲部位 -->
-            <div id="nail-part-selector-zone" class="sub-panel" style="display: none; border-color: #f472b6; background: #fff5f7; padding:8px;">
-                <div class="sub-panel-title">📍 請選擇服務部位 / Select Area</div>
-                <div class="grid-2">
-                    <div class="check-card" id="part-card-hand" onclick="toggleNailPart('hand')" style="padding:10px 4px;">
-                        <input type="checkbox" id="part-chk-hand" style="pointer-events:none;">
-                        <span class="card-name">🖐️ 手部服務 (Hands)</span>
-                    </div>
-                    <div class="check-card" id="part-card-foot" onclick="toggleNailPart('foot')" style="padding:10px 4px;">
-                        <input type="checkbox" id="part-chk-foot" style="pointer-events:none;">
-                        <span class="card-name">🦶 腳部服務 (Feet)</span>
-                    </div>
-                </div>
-            </div>
-            <div id="sub-details-render-zone"></div>
-        </div>
-
-        <!-- STEP 4: 時間空檔 -->
-        <div class="step-section">
-            <div class="step-title">4. 選擇預約時間空檔 <span class="en-sub">Select Appointment Time Slot</span></div>
-            <div style="font-size:11px; color:#6b7280; margin-bottom:10px; text-align:center;">
-                🟢 綠色：系統即時確認 / Instant | ⏳ 黃色：下班前半小時內 (需經理待確定) / Pending
-            </div>
-            <div class="grid-3" id="time-slots-container" style="margin-bottom: 14px;">
-                <div style="grid-column: span 3; text-align:center; padding:15px; color:#9ca3af; font-size:12px; font-weight:bold;">
-                    請先填妥資料、選取項目與日期<br>Please fill in details, select services & date first
-                </div>
-            </div>
-
-            <div style="border-top: 1px dashed #fbcfe8; padding-top: 12px; margin-top: 10px;">
-                <label style="font-size:12px; font-weight:bold; color:#be185d; display:block; margin-bottom:6px;">⏰ 預約上述以外時間 / Request Custom Time Slot:</label>
-                <select id="custom-time-select" style="width:100%; padding:8px; border-radius:6px; border:1px solid #cbd5e1; font-weight:bold; font-size:13px; color:#be185d;" onchange="handleCustomTimeSelectChange()">
-                    <option value="">-- 請選取 09:00 - 23:00 特殊時間段 (Custom Time) --</option>
-                    <script>
-                        for(let h=9; h<=23; h++){
-                            ['00','15','30','45'].forEach(m => {
-                                let tStr = `${String(h).padStart(2,'0')}:${m}`;
-                                document.write(`<option value="${tStr}">${tStr}</option>`);
-                            });
-                        }
-                    </script>
-                </select>
-            </div>
-        </div>
-
-        <!-- STEP 5: 備註 -->
-        <div class="step-section" style="margin-bottom: 20px;">
-            <div class="step-title">5. 貼心特別備註 <span class="en-sub">Special Remarks (Optional)</span></div>
-            <div class="grid-3" style="margin-bottom:10px;">
-                <div class="tag-btn" id="tag-rush" onclick="toggleQuickTag('rush')"><input type="checkbox" id="chk-tag-rush" style="pointer-events:none;">⚡ 特別趕時間</div>
-                <div class="tag-btn" id="tag-noremove" onclick="toggleQuickTag('noremove')"><input type="checkbox" id="chk-tag-noremove" style="pointer-events:none;">🚫 不需要拆甲</div>
-                <div class="tag-btn" id="tag-sameday" onclick="toggleQuickTag('sameday')"><input type="checkbox" id="chk-tag-sameday" style="pointer-events:none;">🤝 手腳同做</div>
-            </div>
-            <textarea id="custom-remarks" rows="2" style="width:96%; padding:6px; border-radius:6px; border:1px solid #cbd5e1; font-size:12px; resize:none;" placeholder="如有其他自訂要求，請在此填寫... / Any other requests..."></textarea>
-        </div>
-    </div>
-
-    <!-- 底部黏性按鈕 -->
-    <div class="bottom-sticky-zone">
-        <div class="bottom-inner">
-            <div class="summary-bar" id="live-timer-bar">⏱️ 預計總時長 / Estimated Duration: 0 分鐘 (mins)</div>
-            <button class="submit-btn" id="btn-submit-booking" onclick="executeWhatsAppBooking()" disabled>🚀 立即發送 WhatsApp 預約申請 / Send Request via WhatsApp</button>
-        </div>
-    </div>
-
-    <!-- 彈出式確認視窗 (防封鎖彈窗) -->
-    <div class="modal-overlay" id="success-modal">
-        <div class="modal-box">
-            <div class="modal-title">✅ 雲端資料同步完成！</div>
-            <div class="modal-text" id="modal-desc-text">預約已成功插旗登記。系統將立即引導您開啟原生 WhatsApp 發送確認對數訊息。</div>
-            <button class="modal-btn" onclick="fireWhatsAppDirectRedirect()">確定，開啟 WhatsApp</button>
-        </div>
-    </div>
-
-    <script>
-        var firebaseConfig = {
-            apiKey: "AIzaSyCsfaqMDLYAxXMW5ivDHAgJEwnFA5MuvqM",
-            authDomain: "cp-schedule.firebaseapp.com",
-            databaseURL: "https://cp-schedule-default-rtdb.firebaseio.com/",
-            projectId: "cp-schedule",
-            storageBucket: "cp-schedule.firebasestorage.app",
-            messagingSenderId: "136891249500",
-            appId: "1:136891249500:web:f3278b3ce642dc8d454799",
-            measurementId: "G-W0L45WCMV2"
-        };
-
-        var database = null; var isCloudMode = false;
-        try {
-            if (typeof firebase !== 'undefined') {
-                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-                database = firebase.database(); isCloudMode = true;
-            }
-        } catch (e) { console.error("Firebase Initialization Failed:", e); }
-
-        function timeToMins(tStr) {
-            if (!tStr) return 0;
-            let p = tStr.split(':');
-            return (parseInt(p[0]) * 60) + (parseInt(p[1]) || 0);
-        }
-
-        const defaultStaffIds = {
-            "阿平": "101", "RUBY": "102", "如意": "103", "影": "105", "慧嫻": "106",
-            "二妹": "107", "TT": "108", "CICI": "109", "Cici": "109", "珍": "110", "JACKIE": "111", "Jackie": "111",
-            "澄澄": "113", "ALICE": "115", "阿璇": "116", "MANDY婷": "117", "Mandy婷": "117", "妙妙": "118",
-            "葉子": "119", "LUCIA": "120", "Lucia": "120", "AMY": "121", "小茹": "122", "文君": "123"
-        };
-        
-        var staffIds = Object.assign({}, defaultStaffIds);
-        var rawEmployees = [];
-        var waRedirectPayload = null;
-
-        const servicesMetadata = {
-            nail_hand_base: [
-                { id: "h_base_1", zh: "💅 手部單色 Soak Off Gel", en: "Hand Single Color Soak Off Gel", duration: 60, type: "美甲" },
-                { id: "h_base_2", zh: "💅 手部雙色/貓眼 Soak Off Gel", en: "Hand Two-Tone/Cat Eye Soak Off", duration: 75, type: "美甲" },
-                { id: "h_base_3", zh: "💅 手部單色 Hard Gel", en: "Hand Single Color Hard Gel", duration: 75, type: "美甲" },
-                { id: "h_base_4", zh: "💅 手部雙色/貓眼 Hard Gel", en: "Hand Two-Tone/Cat Eye Hard Gel", duration: 90, type: "美甲" }
-            ],
-            nail_hand_addons: [
-                { id: "h_add_1", zh: "✨ 手部局部藝術款式 (2-4指)", en: "Hand Partial Art Style (2-4)", duration: 20, type: "美甲" },
-                { id: "h_add_2", zh: "✨ 手部全套複雜藝術款式", en: "Hand Full Set Complex Art Style", duration: 45, type: "美甲" },
-                { id: "h_add_3", zh: "✨ 手部水晶/聚膠全套延長", en: "Hand Full Set Extension", duration: 60, type: "美甲" },
-                { id: "h_add_4", zh: "✨ 卸除外店甲", en: "Remove Professional Gel", duration: 20, type: "美甲" }
-            ],
-            nail_foot_base: [
-                { id: "f_base_1", zh: "🦶 腳部單色 Soak Off Gel", en: "Foot Single Color Soak Off Gel", duration: 60, type: "美甲" },
-                { id: "f_base_2", zh: "🦶 腳部雙色/貓眼 Soak Off Gel", en: "Foot Two-Tone/Cat Eye Soak Off", duration: 75, type: "美甲" },
-                { id: "f_base_3", zh: "🦶 腳部單色 Hard Gel", en: "Foot Single Color Hard Gel", duration: 75, type: "美甲" }
-            ],
-            nail_foot_addons: [
-                { id: "f_add_1", zh: "✨ 腳部全套深層去死皮護理", en: "Foot Deep Dead Skin Care", duration: 30, type: "美甲" },
-                { id: "f_add_2", zh: "✨ 腳部全套藝術款式設計", en: "Foot Full Set Art Style Design", duration: 30, type: "美甲" }
-            ],
-            lash: [
-                { id: "lash_1", zh: "👁️ 日式單根自然美睫 (100根)", en: "Japanese Natural Lashes (100pcs)", duration: 60, type: "美睫" },
-                { id: "lash_2", zh: "👁️ 網紅濃密山茶花美睫 (滿種)", en: "Dense Camellia Lashes (Full)", duration: 90, type: "美睫" },
-                { id: "lash_3", zh: "👁️ 角蛋白美睫大師護理", en: "Keratin Lash Lift Master Care", duration: 60, type: "美睫" }
-            ],
-            brows: [
-                { id: "brow_1", zh: "✒️ 半永久韓式霧眉/絲霧眉", en: "Semi-Permanent Korean Powder Brows", duration: 120, type: "紋繡" },
-                { id: "brow_2", zh: "✒️ 半永久美瞳線/隱形眼線", en: "Semi-Permanent Eyeliner", duration: 90, type: "紋繡" }
-            ]
-        };
-
-        let bookingState = {
-            mainCategories: { nail: false, lash: false, brows: false },
-            nailParts: { hand: false, foot: false },
-            selectedItems: new Set(), selectedSlot: null, totalDuration: 0
-        };
-
-        window.addEventListener('DOMContentLoaded', () => {
-            const dateInput = document.getElementById('booking-date');
-            if (dateInput) { dateInput.min = new Date().toISOString().split('T')[0]; }
-            
-            if (isCloudMode && database) {
-                // 1. 同步雲端員工名單與動態編號，並【完美過濾屏蔽學徒】
-                database.ref('v8_employees').once('value').then(snap => {
-                    const selectEl = document.getElementById('booking-staff'); if (!selectEl) return;
-                    rawEmployees = snap.exists() ? snap.val() : [];
-                    const cleanEmps = Array.isArray(rawEmployees) ? rawEmployees.filter(Boolean) : Object.values(rawEmployees).filter(Boolean);
-                    
-                    selectEl.innerHTML = '<option value="auto">🌟 由系統分配 (Auto Allocate)</option>';
-                    cleanEmps.forEach(e => {
-                        // 🟢 【學徒防禦規則】：僅保留 role !== "學徒" 的核心美甲師/美睫師
-                        if (e && e.name && e.role !== '學徒') {
-                            let key = e.name.trim().toUpperCase();
-                            let code = e.id || staffIds[e.name] || defaultStaffIds[key] || "100";
-                            staffIds[e.name] = code; 
-                            const opt = document.createElement('option');
-                            opt.value = e.name;
-                            opt.innerText = `👤 #${code} ${e.name}`;
-                            selectEl.appendChild(opt);
-                        }
-                    });
-                });
-            }
-        });
-
-        function toggleMainCategory(cat) {
-            bookingState.mainCategories[cat] = !bookingState.mainCategories[cat];
-            const card = document.getElementById(`cate-card-${cat}`);
-            const chk = document.getElementById(`main-chk-${cat}`);
-            if (chk) chk.checked = bookingState.mainCategories[cat];
-            if (card) { if (bookingState.mainCategories[cat]) card.classList.add('selected'); else card.classList.remove('selected'); }
-            if (cat === 'nail') {
-                const partZone = document.getElementById('nail-part-selector-zone');
-                if (partZone) partZone.style.display = bookingState.mainCategories.nail ? "block" : "none";
-                if (!bookingState.mainCategories.nail) { clearNailParts(); }
-            }
-            if (!bookingState.mainCategories[cat]) { clearSelectedItemsByCat(cat); }
-            renderSubDetailsAndRecalc();
-        }
-
-        function toggleNailPart(part) {
-            bookingState.nailParts[part] = !bookingState.nailParts[part];
-            const card = document.getElementById(`part-card-${part}`);
-            const chk = document.getElementById(`part-chk-${part}`);
-            if (chk) chk.checked = bookingState.nailParts[part];
-            if (card) { if (bookingState.nailParts[part]) card.classList.add('selected'); else card.classList.remove('selected'); }
-            if (!bookingState.nailParts[part]) { clearSelectedItemsByPart(part); }
-            renderSubDetailsAndRecalc();
-        }
-
-        function clearNailParts() {
-            bookingState.nailParts.hand = false; bookingState.nailParts.foot = false;
-            document.querySelectorAll('#nail-part-selector-zone .check-card').forEach(el => el.classList.remove('selected'));
-            document.querySelectorAll('#nail-part-selector-zone input').forEach(el => el.checked = false);
-            clearSelectedItemsByPart('hand'); clearSelectedItemsByPart('foot');
-        }
-
-        function clearSelectedItemsByCat(cat) {
-            let keys = (cat === 'lash') ? ['lash'] : (cat === 'brows' ? ['brows'] : []);
-            keys.forEach(k => servicesMetadata[k].forEach(item => bookingState.selectedItems.delete(item.id)));
-        }
-
-        function clearSelectedItemsByPart(part) {
-            let keys = (part === 'hand') ? ['nail_hand_base', 'nail_hand_addons'] : (part === 'foot' ? ['nail_foot_base', 'nail_foot_addons'] : []);
-            keys.forEach(k => servicesMetadata[k].forEach(item => bookingState.selectedItems.delete(item.id)));
-        }
-
-        function renderSubDetailsAndRecalc() {
-            const zone = document.getElementById('sub-details-render-zone'); if (!zone) return; zone.innerHTML = '';
-            let activeSections = [];
-            if (bookingState.mainCategories.nail && bookingState.nailParts.hand) {
-                activeSections.push({ title: "💅 手部美甲服務 (Hand Services)", data: [...servicesMetadata.nail_hand_base, ...servicesMetadata.nail_hand_addons] });
-            }
-            if (bookingState.mainCategories.nail && bookingState.nailParts.foot) {
-                activeSections.push({ title: "🦶 腳部美甲服務 (Foot Services)", data: [...servicesMetadata.nail_foot_base, ...servicesMetadata.nail_foot_addons] });
-            }
-            if (bookingState.mainCategories.lash) { activeSections.push({ title: "👁️ 嫁接美睫項目 (Eyelash Services)", data: servicesMetadata.lash }); }
-            if (bookingState.mainCategories.brows) { activeSections.push({ title: "✒️ 定制紋綉項目 (Brows Tattoo)", data: servicesMetadata.brows }); }
-
-            activeSections.forEach(sec => {
-                const panel = document.createElement('div'); panel.className = "sub-panel"; panel.style.marginBottom = "12px";
-                let html = `<div class="sub-panel-title">${sec.title}</div><div class="grid-2" style="gap:6px; margin-top:4px;">`;
-                sec.data.forEach(item => {
-                    const isChecked = bookingState.selectedItems.has(item.id);
-                    html += `
-                        <div class="addon-card ${isChecked?'selected':''}" id="card-item-${item.id}" onclick="handleSubItemToggle('${item.id}')">
-                            <input type="checkbox" id="chk-item-${item.id}" ${isChecked?'checked':''} style="pointer-events:none;">
-                            <div style="font-weight:bold;">${item.zh}</div>
-                            <div style="font-size:9px; opacity:0.7; font-weight:normal;">⏱️ ${item.duration} mins</div>
-                        </div>
-                    `;
-                });
-                html += `</div>`; panel.innerHTML = html; zone.appendChild(panel);
-            });
-            recalcDurationAndSlots();
-        }
-
-        function handleSubItemToggle(id) {
-            const chk = document.getElementById(`chk-item-${id}`);
-            const card = document.getElementById(`card-item-${id}`);
-            if (!chk) return;
-            chk.checked = !chk.checked;
-            if (chk.checked) { bookingState.selectedItems.add(id); if (card) card.classList.add('selected'); } 
-            else { bookingState.selectedItems.delete(id); if (card) card.classList.remove('selected'); }
-            recalcDurationAndSlots();
-        }
-
-        function recalculateTotalDuration() {
-            let durationSum = 0;
-            const allMeta = [...servicesMetadata.nail_hand_base, ...servicesMetadata.nail_hand_addons, ...servicesMetadata.nail_foot_base, ...servicesMetadata.nail_foot_addons, ...servicesMetadata.lash, ...servicesMetadata.brows];
-            allMeta.forEach(item => { if (bookingState.selectedItems.has(item.id)) durationSum += item.duration; });
-            bookingState.totalDuration = durationSum;
-            const bar = document.getElementById('live-timer-bar');
-            if (bar) bar.innerText = `⏱️ 預計總時長 / Estimated Duration: ${durationSum} 分鐘 (mins)`;
-            return durationSum;
-        }
-
-        function recalcDurationAndSlots() {
-            recalculateTotalDuration();
-            fetchAvailableSlotsFromCloud();
-        }
-
-        function handleBookingDateOrStaffChange() { fetchAvailableSlotsFromCloud(); }
-
-        // 📅 每日排班推算分配演算法
-        function getStaffShiftForDay(staffName, dateVal, employees, holidays, overrides) {
-            const parts = dateVal.split('-');
-            const year = parseInt(parts[0]); const month = parseInt(parts[1]); const day = parseInt(parts[2]);
-            const dayKey = `day_${day}`; const isSun = (new Date(year, month - 1, day).getDay() === 0);
-
-            if (overrides && overrides[dayKey]) {
-                const daySched = overrides[dayKey]; let foundTime = "";
-                Object.keys(daySched).forEach(shop => {
-                    if (Array.isArray(daySched[shop])) {
-                        daySched[shop].forEach(slot => {
-                            if (slot && slot.name && slot.name.replace(/\s+/g,'') === staffName.replace(/\s+/g,'')) {
-                                foundTime = slot.time;
-                            }
-                        });
-                    }
-                });
-                if (foundTime) return cleanTimeStr(foundTime);
-            }
-
-            const activeStaff = employees.filter(e => !(holidays[e.name] || []).includes(day));
-            const manicurists = activeStaff.filter(e => e.role !== '學徒');
-            const apprentices = activeStaff.filter(e => e.role === '學徒');
-            
-            let M = manicurists.length;
-            let targets = { F79: 3, G2: 3, GK3: 3, G38: 3 };
-            if (M <= 11) {
-                targets.F79 = 2; let rem = M - 2;
-                targets.G2 = Math.max(0, Math.min(3, rem)); rem -= targets.G2;
-                targets.GK3 = Math.max(0, Math.min(3, rem)); rem -= targets.GK3;
-                targets.G38 = Math.max(0, Math.min(3, rem)); rem -= targets.G38;
-            } else {
-                targets.F79 = 3; targets.GK3 = 3;
-                let surplus = M - 12; let baseSurplus = Math.floor(surplus / 2); let remSurplus = surplus % 2;
-                targets.G2 = 3 + baseSurplus + remSurplus; targets.G38 = 3 + baseSurplus;
-            }
-
-            let sortedMani = [...manicurists].sort((a,b) => (a.p_shops || 'G2').split(',').length - (b.p_shops || 'G2').split(',').length);
-            let assignment = {}; let currentCounts = { F79: 0, GK3: 0, G38: 0, G2: 0 }; let unassignedMani = [];
-
-            sortedMani.forEach(emp => {
-                let allowed = (emp.p_shops || 'G2').split(',').map(s => s.trim());
-                let primaryShop = allowed[0] || 'G2';
-                if (currentCounts[primaryShop] < targets[primaryShop]) {
-                    currentCounts[primaryShop]++; assignment[emp.name] = primaryShop;
-                } else { unassignedMani.push(emp); }
-            });
-
-            unassignedMani.forEach(emp => {
-                let allowed = (emp.p_shops || 'G2').split(',').map(s => s.trim());
-                let assigned = false;
-                for (let shop of allowed) {
-                    if (currentCounts[shop] < targets[shop]) {
-                        currentCounts[shop]++; assignment[emp.name] = shop; assigned = true; break;
-                    }
-                }
-                if (!assigned) {
-                    let primaryShop = allowed[0] || 'G2'; currentCounts[primaryShop]++; assignment[emp.name] = primaryShop;
-                }
-            });
-
-            apprentices.forEach(app => {
-                let allowed = (app.p_shops || 'G2').split(',').map(s => s.trim());
-                let bestShop = allowed[0] || 'G2'; let minCount = 999;
-                for(let shop of allowed) {
-                    if(currentCounts[shop] < minCount) { minCount = currentCounts[shop]; bestShop = shop; }
-                }
-                assignment[app.name] = bestShop; currentCounts[bestShop]++;
-            });
-
-            let shopGroups = { F79: [], GK3: [], G38: [], G2: [] };
-            activeStaff.forEach(emp => {
-                let shop = assignment[emp.name] || 'G2';
-                if (!shopGroups[shop]) { shopGroups[shop] = []; }
-                shopGroups[shop].push(emp);
-            });
-
-            const myShop = assignment[staffName]; if (!myShop) return "12:00"; 
-            const staffObj = employees.find(e => e.name === staffName); if (!staffObj) return "12:00";
-
-            if (myShop === 'F79') {
-                const idx = shopGroups.F79.findIndex(emp => emp.name === staffName);
-                let shift = (idx === 0) ? "早班" : "晚班";
-                return isSun ? (shift === '早班' ? '11:00' : '13:00') : (shift === '早班' ? '12:00' : '13:00');
-            } else {
-                let list = shopGroups[myShop]; if (!list || list.length === 0) return "12:00";
-                let earlyIdx = list.findIndex(emp => emp.role !== '學徒' && (emp.times || '').split(',').map(t => t.trim()).some(t => parseInt(t.split(':')[0]) < 12));
-                if (earlyIdx === -1) earlyIdx = 0;
-                if (list[earlyIdx].name === staffName) {
-                    return autoExtractTime(staffObj, '早班', isSun, myShop);
-                } else {
-                    let remainingWorkers = list.filter((_, idx) => idx !== earlyIdx);
-                    let remIdx = remainingWorkers.findIndex(emp => emp.name === staffName);
-                    let shift = isSun ? "中班" : ((remIdx < Math.ceil(remainingWorkers.length / 2)) ? "中班" : "晚班");
-                    return autoExtractTime(staffObj, shift, isSun, myShop);
-                }
-            }
-        }
-
-        function autoExtractTime(emp, shift, isSun, shop) {
-            if (shop === 'F79') return (shift === '早班') ? (isSun ? '11:00' : '12:00') : '13:00';
-            let userTimes = (emp.times || '').split(',').map(t => t.trim());
-            if (isSun) return (shift === '早班') ? '10:00' : '12:00';
-            let primaryTime = userTimes[0] || '12:00'; let primaryHour = parseInt(primaryTime.split(':')[0]);
-            if (shift === '早班') {
-                return primaryHour < 12 ? primaryTime : (userTimes.find(t => parseInt(t.split(':')[0]) < 12) || '11:00');
-            } else if (shift === '暗班' || shift === '中班') {
-                return primaryHour === 12 ? primaryTime : (userTimes.find(t => t === '12:00') || '12:00');
-            } else {
-                return primaryHour >= 13 ? primaryTime : (userTimes.find(t => parseInt(t.split(':')[0]) >= 13) || '13:00');
-            }
-        }
-
-        function cleanTimeStr(timeStr) {
-            if (!timeStr) return "12:00";
-            if (timeStr.includes('(')) {
-                let m = timeStr.match(/\(([^)]+)\)/); if (m && m[1]) timeStr = m[1];
-            }
-            return timeStr.trim();
-        }
-
-        function fetchAvailableSlotsFromCloud() {
-            const dateVal = document.getElementById('booking-date').value;
-            const staffChoice = document.getElementById('booking-staff').value;
-            const container = document.getElementById('time-slots-container'); if (!container) return;
-
-            if (!dateVal) {
-                container.innerHTML = `<div style="grid-column:span 3; text-align:center; padding:15px; color:#9ca3af; font-size:12px; font-weight:bold;">📅 請先選取預約日期<br>Please select a date first</div>`; return;
-            }
-            if (bookingState.totalDuration <= 0) {
-                container.innerHTML = `<div style="grid-column:span 3; text-align:center; padding:15px; color:#9ca3af; font-size:12px; font-weight:bold;">💅 請先選好服務項目<br>Please select services first</div>`; return;
-            }
-            if (!database) {
-                container.innerHTML = `<div style="grid-column:span 3; text-align:center; padding:15px; color:#ef4444; font-size:12px; font-weight:bold;">⚠️ 雲端資料庫未就緒，請檢查網絡。</div>`; return;
-            }
-
-            container.innerHTML = `<div style="grid-column:span 3; text-align:center; padding:15px; color:#db2777; font-size:12px; font-weight:bold;">⚡ 水晶閣雲端雷達精算空檔中...</div>`;
-            const parts = dateVal.split('-'); const yearMonthKey = `${parts[0]}-${parts[1]}`; const dayNum = parseInt(parts[2]); const dayKey = `day_${dayNum}`;
-
-            Promise.all([
-                database.ref('v8_employees').once('value'),
-                database.ref(`v8_holidays/${yearMonthKey}`).once('value'),
-                database.ref(`v8_bookings/${yearMonthKey}`).once('value'),
-                database.ref(`v8_overrides/${yearMonthKey}`).once('value')
-            ]).then(([empSnap, holSnap, bookSnap, ovrSnap]) => {
-                const employees = empSnap.exists() ? empSnap.val() : [];
-                const holidays = holSnap.exists() ? holSnap.val() : {};
-                const bookings = bookSnap.exists() ? bookSnap.val() : {};
-                const overrides = ovrSnap.exists() ? ovrSnap.val() : {};
-                const cleanEmployees = Array.isArray(employees) ? employees.filter(Boolean) : Object.values(employees).filter(Boolean);
-                
-                // 🟢 【學徒篩選與排除】：在可用排班與時段分析中直接排除學徒
-                let workingStaffs = cleanEmployees.filter(e => e && e.name && e.role !== '學徒' && !(holidays[e.name] || []).includes(dayNum));
-                if (staffChoice !== 'auto') { workingStaffs = workingStaffs.filter(e => e.name === staffChoice); }
-
-                let timeSlots = [];
-                for (let h = 9; h <= 22; h++) { 
-                    ['00', '15', '30', '45'].forEach(m => { timeSlots.push(`${String(h).padStart(2,'0')}:${m}`); }); 
-                }
-                let validSlotsPool = [];
-
-                workingStaffs.forEach(staff => {
-                    // 讀取該老師當天所有的佔用預約 (包含 Web 與 WhatsApp AI 預約)
-                    let staffRawBookings = bookings[staff.name]?.[dayKey] || {};
-                    let staffBookedList = Array.isArray(staffRawBookings) ? staffRawBookings : Object.values(staffRawBookings);
-                    staffBookedList = staffBookedList.filter(Boolean);
-
-                    let startTimeStr = getStaffShiftForDay(staff.name, dateVal, cleanEmployees, holidays, overrides);
-                    let startWorkMins = timeToMins(startTimeStr);
-                    let offWorkMins = startWorkMins + 540; 
-                    let safetyLineMins = offWorkMins - 30;  
-
-                    timeSlots.forEach(slotTime => {
-                        let startMins = timeToMins(slotTime); 
-                        let endMins = startMins + bookingState.totalDuration;
-
-                        if (startMins < startWorkMins || startMins > offWorkMins) return;
-                        if (endMins > 1435) return; 
-
-                        // 判斷是否與已有預約衝突
-                        let isOverlap = staffBookedList.some(b => {
-                            return Math.max(startMins, timeToMins(b.start)) < Math.min(endMins, timeToMins(b.end));
-                        });
-
-                        if (!isOverlap) {
-                            let isReview = (startMins >= safetyLineMins);
-                            validSlotsPool.push({ staff: staff.name, time: slotTime, isReview: isReview, isCustom: false });
-                        }
-                    });
-                });
-
-                let uniqueTimesMap = new Map(); 
-                validSlotsPool.forEach(s => { 
-                    if (!uniqueTimesMap.has(s.time)) {
-                        uniqueTimesMap.set(s.time, s); 
-                    } else {
-                        if (uniqueTimesMap.get(s.time).isReview && !s.isReview) {
-                            uniqueTimesMap.set(s.time, s);
-                        }
-                    }
-                });
-                
-                let sortedSlots = Array.from(uniqueTimesMap.values()).sort((a,b) => timeToMins(a.time) - timeToMins(b.time));
-                renderSlotsGridUI(sortedSlots);
-                validateFormProgress();
-            }).catch(err => { 
-                container.innerHTML = `<div style="grid-column:span 3; color:red; text-align:center; font-size:12px;">❌ 連線失敗: ${err.message}</div>`; 
-            });
-        }
-
-        function renderSlotsGridUI(slots) {
-            const container = document.getElementById('time-slots-container'); if (!container) return; container.innerHTML = '';
-            if (slots.length === 0) {
-                container.innerHTML = `<div style="grid-column:span 3; text-align:center; padding:15px; color:#ef4444; font-size:12px; font-weight:bold; background:#fdf2f2; border:1px solid #fca5a5; border-radius:10px;">⚠️ 抱歉！當天此項目已被約滿，請另選日期。</div>`; return;
-            }
-            slots.forEach(slot => {
-                const btn = document.createElement('button'); btn.type = "button"; btn.className = "slot-btn";
-                if (slot.isReview) btn.classList.add('review-mode'); btn.innerText = slot.time;
-                btn.onclick = () => {
-                    document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected')); btn.classList.add('selected');
-                    bookingState.selectedSlot = { staff: slot.staff, time: slot.time, isReview: slot.isReview, isCustom: false };
-                    document.getElementById('custom-time-select').value = ""; validateFormProgress();
-                };
-                container.appendChild(btn);
-            });
-        }
-
-        function handleCustomTimeSelectChange() {
-            const customTime = document.getElementById('custom-time-select').value;
-            const staffChoice = document.getElementById('booking-staff').value; if (!customTime) return;
-            document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
-            bookingState.selectedSlot = { staff: (staffChoice === 'auto') ? "由店鋪分派" : staffChoice, time: customTime, isReview: false, isCustom: true };
-            validateFormProgress();
-        }
-
-        function validateFormProgress() {
-            const name = document.getElementById('cust-name').value.trim();
-            const phone = document.getElementById('cust-phone').value.trim();
-            const submitBtn = document.getElementById('btn-submit-booking'); if (!submitBtn) return;
-            
-            const isInfoValid = name.length >= 1 && phone.length >= 8;
-            const isSlotValid = bookingState.selectedSlot !== null;
-
-            if (isInfoValid && isSlotValid) {
-                submitBtn.disabled = false; submitBtn.style.backgroundColor = "#25D366";
-            } else {
-                submitBtn.disabled = true; submitBtn.style.backgroundColor = "#cbd5e1";
-            }
-        }
-
-        function toggleQuickTag(tag) {
-            const chk = document.getElementById(`chk-tag-${tag}`); const btn = document.getElementById(`tag-${tag}`); if (!chk) return;
-            chk.checked = !chk.checked;
-            if (chk.checked) { if (btn) btn.classList.add('active'); } else { if (btn) btn.classList.remove('active'); }
-        }
-
-        // 🚀 送出預約申請 (寫入與 WhatsApp 完全相同的 nested 目錄中，實現數據完美查重)
-        function executeWhatsAppBooking() {
-            if (bookingState.selectedSlot === null) return;
-            
-            const custName = document.getElementById('cust-name').value.trim();
-            const custPhone = document.getElementById('cust-phone').value.trim();
-            const dateVal = document.getElementById('booking-date').value;
-            const staffName = bookingState.selectedSlot.staff; 
-            const timeVal = bookingState.selectedSlot.time;
-            const isRev = bookingState.selectedSlot.isReview; 
-            const isCust = bookingState.selectedSlot.isCustom;
-
-            let zhItems = []; let enItems = [];
-            let mainServiceType = "其他"; 
-            const allMeta = [...servicesMetadata.nail_hand_base, ...servicesMetadata.nail_hand_addons, ...servicesMetadata.nail_foot_base, ...servicesMetadata.nail_foot_addons, ...servicesMetadata.lash, ...servicesMetadata.brows];
-            allMeta.forEach(item => { 
-                if (bookingState.selectedItems.has(item.id)) { 
-                    zhItems.push(item.zh.replace('💅','').replace('🦶','').replace('👁️','').replace('✒️','').replace('✨','').trim()); 
-                    enItems.push(item.en.trim()); 
-                    mainServiceType = item.type; 
-                } 
-            });
-
-            let rushChecked = document.getElementById('chk-tag-rush').checked ? "⚡[趕時間]" : "";
-            let noRemoveChecked = document.getElementById('chk-tag-noremove').checked ? "🚫[免拆甲]" : "";
-            let sameDayChecked = document.getElementById('chk-tag-sameday').checked ? "🤝[手腳同做]" : "";
-            let customRem = document.getElementById('custom-remarks').value.trim();
-            let allRemarks = [rushChecked, noRemoveChecked, sameDayChecked, customRem].filter(Boolean).join(' ');
-
-            let startMins = timeToMins(timeVal); let endMins = startMins + bookingState.totalDuration;
-            let endTimeStr = `${String(Math.floor(endMins/60)).padStart(2,'0')}:${String(endMins%60).padStart(2,'0')}`;
-
-            let phoneLast4 = custPhone.slice(-4);
-
-            // 🟢 【數據對齊】：與後台 Admin + Webhook 對齊
-            let cloudBookingData = { 
-                customer: custName, 
-                phone: custPhone,
-                phoneLast4: phoneLast4,
-                item: zhItems.join(' + '), 
-                serviceType: mainServiceType, 
-                start: timeVal, 
-                end: endTimeStr, 
-                status: isCust ? "⏳ 特殊" : (isRev ? "⏳ 待審" : "🟢 吉時"), 
-                remarks: allRemarks,
-                timestamp: new Date().getTime(),
-                duration: bookingState.totalDuration
-            };
-
-            const parts = dateVal.split('-'); const yearMonthKey = `${parts[0]}-${parts[1]}`; const dayKey = `day_${parseInt(parts[2])}`;
-
-            let code = staffIds[staffName] || "100";
-            let staffDisplay = `#${code} ${staffName}`;
-            let timeStatusText = isCust ? '⏳ 自選特殊時段 (⚠️非保證)' : (isRev ? '⏳ 下班前半小時內 (⚠️待確定)' : '🟢 系統自動即時預留');
-            let msg = `✨ 水晶閣新預約申請 / New Appointment ✨\n------------------------------------\n👤 顧客 / Guest: ${custName} (${phoneLast4})\n📅 日期 / Date: ${dateVal}\n🕒 時間 / Time: ${timeVal}\n📊 狀態 / Status: ${timeStatusText}\n👤 服務人員 / Stylist: ${staffDisplay}\n⏱️ 預計時長 / Duration: ${bookingState.totalDuration} 分鐘 (mins)\n\n🎁 預約項目 / Services:\n🔹 ${zhItems.join('\n🔹 ')}\n🔹 ${enItems.join('\n🔹 ')}\n\n`;
-            if (allRemarks) msg += `📝 特別備註 / Remarks:\n${allRemarks}\n`;
-            msg += `------------------------------------\n（此訊息由系統排班大腦生成，請按傳送，我們將為您核對確認。）`;
-
-            waRedirectPayload = msg;
-
-            if (!isCloudMode || !database) {
-                document.getElementById('success-modal').style.display = 'flex'; return;
-            }
-
-            // 寫入高精度嵌套路徑，避免重複預約
-            database.ref(`v8_bookings/${yearMonthKey}/${staffName}/${dayKey}`).push(cloudBookingData).then(() => {
-                document.getElementById('success-modal').style.display = 'flex';
-            }).catch(err => {
-                alert("❌ 雲端插旗失敗，請重試：" + err);
-            });
-        }
-
-        function fireWhatsAppDirectRedirect() {
-            if (!waRedirectPayload) return;
-            const phone = "85293436973";
-            const encodedMsg = encodeURIComponent(waRedirectPayload);
-            const nativeUrl = `whatsapp://send?phone=${phone}&text=${encodedMsg}`;
-            const webUrl = `https://api.whatsapp.com/send?phone=${phone}&text=${encodedMsg}`;
-
-            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-            document.getElementById('success-modal').style.display = 'none';
-
-            if (isIOS) {
-                window.location.href = nativeUrl;
-                setTimeout(() => { if (document.hasFocus()) { window.location.href = webUrl; } }, 1000);
-            } else {
-                window.location.href = webUrl;
-            }
-        }
-    </script>
-</body>
-</html>
-
+<html lang="zh-HK"><head><meta charset="UTF-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>水晶閣預約 V12.4.17-三店正式版</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="shared.js?v=12.4.17"></script>
+<style>
+*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fdf2f8;color:#1f2937;margin:0;padding:12px 12px 110px}
+.wrap{max-width:640px;margin:auto}.banner{background:#fef9c3;border:2px solid #eab308;color:#713f12;font-weight:800;text-align:center;padding:10px;border-radius:12px;margin-bottom:10px}
+nav.cp-nav{position:sticky;top:0;z-index:60;background:#fdf2f8;display:flex;gap:6px;margin-bottom:10px;padding:6px 0}nav a{flex:1 1 0;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;white-space:nowrap;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px 4px;border-radius:12px}nav a.on{background:#db2777;color:#fff}
+.card{background:#fff;border:1px solid #fbcfe8;border-radius:18px;padding:16px;margin-bottom:12px}h1{text-align:center;color:#9d174d;font-size:22px;margin:4px 0}.sub{text-align:center;color:#6b7280;font-size:13px;margin-bottom:8px}
+h2{font-size:16px;margin:0 0 12px;color:#4c0519}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.choice{min-height:52px;border:2px solid #e5e7eb;background:#fff;border-radius:12px;padding:10px 6px;font-weight:800;font-size:15px;cursor:pointer}.choice small{display:block;color:#6b7280;font-weight:600;margin-top:3px}.choice.sel{border-color:#db2777;background:#fdf2f8;color:#9d174d}.choice:disabled{opacity:.5;cursor:not-allowed}
+.group{font-weight:900;color:#be185d;margin:14px 0 8px}.service{text-align:left;font-size:14px}.slot{font-size:15px}
+input,select,textarea{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px;background:#fff}label{font-weight:800;font-size:13px;color:#475569;display:block;margin:10px 0 5px}
+.hint{color:#b91c1c;font-size:13px;font-weight:700;margin-top:5px;min-height:16px}
+.msg{padding:12px;border-radius:12px;background:#fff7ed;color:#9a3412;font-weight:700;line-height:1.5}.msg.ok{background:#ecfdf5;color:#065f46}.msg.err{background:#fef2f2;color:#991b1b}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #fbcfe8;padding:10px}.bottomin{max-width:640px;margin:auto}.summary{text-align:center;font-weight:900;color:#9d174d;margin-bottom:7px}
+button.main{width:100%;border:0;border-radius:13px;padding:15px;background:#0d9488;color:#fff;font-size:17px;font-weight:900;cursor:pointer}button.main:disabled{background:#cbd5e1}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99;align-items:center;justify-content:center;padding:16px}.modalbox{background:#fff;border-radius:18px;padding:20px;max-width:480px;width:100%;line-height:1.6}.modalbox button{width:100%;padding:14px;border:0;border-radius:12px;font-weight:900;font-size:16px;margin-top:8px;cursor:pointer}.modalbox button:disabled{opacity:.5;cursor:not-allowed}.green{background:#25D366;color:#fff}.grey{background:#f1f5f9}
+.next{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.next button{padding:11px 14px;border-radius:999px;border:1px solid #f9a8d4;background:#fff;color:#9d174d;font-weight:800}
+@media(max-width:430px){body{padding:8px 8px 104px}.card{padding:12px}.grid{grid-template-columns:repeat(3,1fr);gap:6px}.grid2{gap:6px}.choice{font-size:14px;padding:10px 3px;min-height:48px}h1{font-size:20px}}html,body{max-width:100%;overflow-x:hidden}*,*::before,*::after{box-sizing:border-box}
+</style></head><body><div class="wrap">
+
+<nav class="cp-nav"><a href="index.html">📅 排班</a><a class="on" href="booking.html">💅 預約</a><a href="crm.html">📇 客戶</a><a href="admin.html">🔐 管理</a></nav>
+<div class="card"><h1>水晶閣預約</h1><div class="sub">揀分店 → 服務 → 日期 → 時間，系統只顯示真係有位嘅時間</div><div id="load-msg" class="msg">載入緊排班同預約資料…</div></div>
+
+<section class="card"><h2>1️⃣ 揀分店</h2><div class="grid" id="shops"></div></section>
+<section class="card"><h2>2️⃣ 揀服務 <small style="color:#6b7280">（可揀多項，加購會一齊計時間；加購需配主服務）</small></h2><div id="services"></div></section>
+<section class="card"><h2>3️⃣ 揀日期同師傅</h2>
+<label>日期</label><input type="date" id="date">
+<label>指定師傅（唔揀就由系統派最得閒嗰位）</label><select id="staff"><option value="auto">🌟 系統分配</option></select>
+</section>
+<section class="card"><h2>4️⃣ 揀時間</h2><div id="slots" class="msg">請先揀分店、服務同日期。</div><div id="next-days" class="next"></div>
+<p style="color:#6b7280;font-size:13px;line-height:1.5">搵唔到啱時間？唔好亂揀，撳下面「查詢其他時間」聯絡店舖，唔會建立假預約。</p>
+<button class="choice" style="width:100%" id="enquiry-btn" type="button">💬 查詢其他時間</button></section>
+<section class="card"><h2>5️⃣ 你嘅資料</h2>
+<label>姓名</label><input id="name" autocomplete="name" placeholder="例如：陳小姐">
+<label>電話頭5位（系統只儲存頭5位，填多咗會自動截斷）</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="例如：91234（填全號亦可，系統只留頭5位）">
+<div class="hint" id="phone-hint"></div>
+<label>備註（可留空）</label><textarea id="remarks" rows="2" placeholder="例如：趕時間／唔使拆甲／手腳同做"></textarea></section>
+</div>
+<div class="bottom"><div class="bottomin"><div class="summary" id="summary">未揀服務</div><button class="main" id="submit" disabled type="button">預留呢個時間</button></div></div>
+<div class="modal" id="modal"><div class="modalbox"><h2 id="modal-title"></h2><div id="modal-text"></div><div id="modal-actions"></div></div></div>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+var C=window.CPShared;
+if(!C){
+  var m=$('load-msg'); if(m){m.textContent='⚠️ 系統檔案載入失敗（shared.js），請檢查網絡後重新整理頁面。';m.className='msg err';}
+  var s=$('submit'); if(s)s.disabled=true;
+  var sl=$('slots'); if(sl){sl.textContent='系統未就緒，暫時唔可以預約。';sl.className='msg err';}
+  return;
+}
+var esc=C.escapeHtml;
+const firebaseConfig={
+apiKey: "AIzaSyCsfaqMDLYAxXMW5ivDHAgJEwnFA5MuvqM",
+authDomain: "cp-schedule.firebaseapp.com",
+databaseURL: "https://cp-schedule-default-rtdb.firebaseio.com/",
+projectId: "cp-schedule",
+storageBucket: "cp-schedule.firebasestorage.app",
+messagingSenderId: "136891249500",
+appId: "1:136891249500:web:f3278b3ce642dc8d454799"
+};
+var database=null, firebaseErr='';
+try{
+  if(typeof firebase==='undefined') throw new Error('Firebase 載入失敗');
+  if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+  database=firebase.database();
+}catch(e){ firebaseErr=e&&e.message?e.message:String(e); }
+
+var state={shop:'G2',serviceIds:new Set(),date:'',staff:'auto',slot:null,data:null,
+  settings:C.mergeSettings(),hold:null,waMsg:'',busy:false};
+var loadSeq=0, holdTimer=null, staffSig='', phoneTimer=null, lastLoadAt=0;
+
+function todayStr(){return C.hkTodayStr();}
+function maxDateStr(){return C.addDays(todayStr(),state.settings.advanceDays);}
+function endTime(start,dur){return C.minsToTime(C.timeToMinutes(start)+dur);}
+function weekdayLabel(dateStr){
+  var p=C.parseDate(dateStr); if(!p)return '';
+  return '日一二三四五六'[new Date(Date.UTC(p.year,p.month-1,p.day)).getUTCDay()];
+}
+function hkClock(ms){var p=C.hkNowParts(ms);return String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0')+':'+String(p.second).padStart(2,'0');}
+function setMsg(t,type){var e=$('load-msg');e.textContent=t;e.className='msg '+(type||'');}
+function withTimeout(promise,ms,label){
+  return Promise.race([promise,new Promise(function(_,reject){
+    setTimeout(function(){reject(new Error((label||'載入')+'逾時，請檢查網絡後再試'));},ms);
+  })]);
+}
+function applyBusy(){
+  var dis=state.busy;
+  ['date','staff','name','phone','remarks','enquiry-btn'].forEach(function(id){var e=$(id);if(e)e.disabled=dis;});
+  document.querySelectorAll('.choice').forEach(function(b){b.disabled=dis;});
+  if(dis)$('submit').disabled=true;
+}
+function setBusy(b){state.busy=b;applyBusy();if(!b)updateSummary();}
+function clearSlotsUI(text,type){
+  var box=$('slots');box.className='msg '+(type||'');box.textContent=text;
+  $('next-days').innerHTML='';
+}
+function updateDateBounds(){
+  $('date').min=todayStr();
+  $('date').max=maxDateStr();
+}
+function renderShops(){
+  var box=$('shops');box.innerHTML='';
+  C.ALL_SHOPS.forEach(function(s){
+    var b=document.createElement('button');b.type='button';
+    b.className='choice'+(state.shop===s?' sel':'');b.dataset.shop=s;
+    b.textContent=s;
+    var sm=document.createElement('small');sm.textContent=state.settings.seats[s]+' 個座位';b.appendChild(sm);
+    box.appendChild(b);
+  });
+  if(state.busy)applyBusy();
+}
+function renderServices(){
+  var groups={};
+  C.servicesWithSettings(state.settings).forEach(function(s){(groups[s.group]=groups[s.group]||[]).push(s);});
+  var box=$('services');box.innerHTML='';
+  Object.keys(groups).forEach(function(g){
+    var h=document.createElement('div');h.className='group';h.textContent=g;box.appendChild(h);
+    var grid=document.createElement('div');grid.className='grid2';
+    groups[g].forEach(function(s){
+      var b=document.createElement('button');b.type='button';
+      b.className='choice service'+(state.serviceIds.has(s.id)?' sel':'');b.dataset.serviceId=s.id;
+      b.textContent=(state.serviceIds.has(s.id)?'✓ ':'')+s.zh+(s.addon?'（加購）':'');
+      var sm=document.createElement('small');sm.textContent=s.duration+' 分鐘';b.appendChild(sm);
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+  });
+  if(state.busy)applyBusy();
+}
+function selectedServices(){
+  var map={};C.servicesWithSettings(state.settings).forEach(function(s){map[s.id]=s;});
+  return Array.from(state.serviceIds).map(function(id){return map[id];}).filter(Boolean);
+}
+function duration(){return C.serviceDuration(Array.from(state.serviceIds),state.settings);}
+
+async function fetchContext(dateStr){
+  var p=C.parseDate(dateStr);
+  if(!p)throw new Error('日期唔啱');
+  if(!database)throw new Error('連唔到資料庫'+(firebaseErr?'（'+firebaseErr+'）':'')+'，請檢查網絡後重新整理。');
+  var snaps=await withTimeout(Promise.all([
+    database.ref(C.DB_PREFIX+'employees').once('value'),
+    database.ref(C.DB_PREFIX+'holidays/'+p.monthKey).once('value'),
+    database.ref(C.DB_PREFIX+'overrides/'+p.monthKey).once('value'),
+    database.ref(C.DB_PREFIX+'bookings/'+p.monthKey).once('value'),
+    database.ref(C.DB_PREFIX+'booking_settings').once('value')
+  ]),8000,'載入空檔');
+  var settings=C.mergeSettings(snaps[4].exists()?snaps[4].val():{});
+  return {settings:settings,data:{
+    employees:snaps[0].exists()?snaps[0].val():[],
+    holidays:snaps[1].exists()?snaps[1].val():{},
+    overrides:snaps[2].exists()?snaps[2].val():{},
+    bookings:C.flattenBookings(snaps[3].exists()?snaps[3].val():{},p.monthKey),
+    settings:settings}};
+}
+async function loadData(){
+  var seq=++loadSeq;
+  if(!C.parseDate(state.date)){
+    state.data=null;state.slot=null;
+    clearSlotsUI('請揀返有效日期。','err');updateSummary();return;
+  }
+  if(!database){
+    state.data=null;state.slot=null;
+    setMsg('連唔到資料庫'+(firebaseErr?'（'+firebaseErr+'）':'')+'，請檢查網絡後重新整理。','err');
+    clearSlotsUI('系統未連接，暫時唔可以預約。','err');updateSummary();return;
+  }
+  setMsg('更新緊空檔…');
+  try{
+    var fresh=await fetchContext(state.date);
+    if(seq!==loadSeq)return; // 只接受最新一次回應，避免快速轉日期用錯月份資料
+    state.settings=fresh.settings;state.data=fresh.data;lastLoadAt=Date.now();
+    updateDateBounds();
+    if(state.date>maxDateStr()||state.date<todayStr()){
+      state.date=state.date>maxDateStr()?maxDateStr():todayStr();
+      $('date').value=state.date;state.slot=null;
+      setMsg('日期已調整到可預約範圍（'+todayStr()+' 至 '+maxDateStr()+'）。');
+      return loadData();
+    }
+    setMsg('已連接測試資料；時間會按排班、假期、手動微調、座位同已有預約即時計算。','ok');
+    renderShops();renderServices();refresh(false);
+  }catch(e){
+    if(seq!==loadSeq)return;
+    state.data=null;state.slot=null;
+    setMsg('載入失敗：'+(e&&e.message?e.message:e)+'。請檢查網絡，轉一轉日期或重新整理再試。','err');
+    clearSlotsUI('載入失敗，暫時顯示唔到空檔。','err');updateSummary();
+  }
+}
+function refresh(reload){
+  state.date=$('date').value;state.staff=$('staff').value;
+  if(!C.parseDate(state.date)){
+    state.slot=null;clearSlotsUI('請揀返有效日期。','err');updateSummary();return;
+  }
+  if(reload!==false){loadData();return;}
+  var box=$('slots'),next=$('next-days');next.innerHTML='';
+  var svcCheck=C.validateServiceSelection(Array.from(state.serviceIds),state.settings);
+  if(state.serviceIds.size&&!svcCheck.ok){
+    state.slot=null;box.className='msg err';box.textContent=svcCheck.reasons.join('；');
+    updateSummary();return;
+  }
+  if(!state.data||!duration()||!state.date){
+    box.className='msg';box.textContent='請先揀分店、服務同日期。';updateSummary();return;
+  }
+  var ctx=Object.assign({},state.data,{now:new Date()});
+  var result=C.findAvailableSlots(ctx,{shop:state.shop,date:state.date,staffName:state.staff,
+    serviceIds:Array.from(state.serviceIds),phone:$('phone').value});
+  // 師傅選單：三店同商場，任何基地店師傅都可走去服務店；列明基地店
+  var empByName={};C.migrateEmployees(state.data.employees).forEach(function(e){empByName[e.name]=e;});
+  var selectedCats=C.serviceCategories(Array.from(state.serviceIds),state.settings);
+  var staffHere=result.schedule.assignments.filter(function(a){
+    var emp=empByName[a.name];
+    if(!emp||!a.exists||a.onLeave||!a.start)return false;
+    if(!C.employeeCanDo(emp,Array.from(state.serviceIds),state.settings))return false;
+    // 學徒指甲只能管理員手動指派，顧客頁唔列；文君紋眉可指定。
+    if(emp.role==='學徒'&&selectedCats.includes('nail'))return false;
+    return true;
+  });
+  // 放假只做預約師傅：可以指定預約（唔會俾系統分配揀中），選單標明
+  var pBO=C.parseDate(state.date);
+  C.migrateEmployees(state.data.employees).forEach(function(e){
+    if(!pBO)return;
+    if(C.isNoScheduleEmployee(e)){
+      if(!C.employeeCanDo(e,Array.from(state.serviceIds),state.settings))return;
+      if(!staffHere.some(function(a){return a.name===e.name;}))
+        staffHere.push({name:e.name,id:e.id,start:'',noSchedule:true,specialRole:e.specialRole||e.role});
+      return;
+    }
+    if(e.role==='學徒'&&selectedCats.includes('nail'))return;
+    if(C.holidayStatusForDay(C.normalizeHolidays(state.data.holidays)[e.name],pBO.day)!=='booking_only')return;
+    if(!C.employeeCanDo(e,Array.from(state.serviceIds),state.settings))return;
+    if(staffHere.some(function(a){return a.name===e.name;}))return;
+    staffHere.push({name:e.name,id:e.id,start:'',bookingOnly:true});
+  });
+  staffHere.sort(function(x,y){return ((x.shop===state.shop?0:1)-(y.shop===state.shop?0:1))||x.name.localeCompare(y.name);});
+  var sig=staffHere.map(function(a){return a.name+'@'+(a.noSchedule?'NS':a.bookingOnly?'BO':a.start+'/'+a.shop);}).join('|');
+  if(sig!==staffSig){
+    staffSig=sig;
+    var cur=$('staff').value;
+    $('staff').innerHTML='';
+    var auto=document.createElement('option');auto.value='auto';auto.textContent='🌟 系統分配';$('staff').appendChild(auto);
+    staffHere.forEach(function(a){
+      var o=document.createElement('option');o.value=a.name;
+      var empOpt=empByName[a.name]||{};
+      o.textContent='#'+a.id+' '+a.name+(empOpt.role==='學徒'?'（學徒）':'')+(a.noSchedule?'（不排班・'+(a.specialRole||'指定預約')+'）':a.bookingOnly?'（放假只做預約）':'（基地 '+a.shop+'・'+a.start+' 返工）');$('staff').appendChild(o);
+    });
+    $('staff').value=staffHere.some(function(a){return a.name===cur;})?cur:'auto';
+  }
+  if($('staff').value!==state.staff){state.staff=$('staff').value;refresh(false);return;}
+  // 已揀時段失效（俾人訂咗/排班改咗）就清走，唔好俾 submit 保持啟用
+  if(state.slot&&!result.slots.some(function(s){return s.time===state.slot.time&&s.staffName===state.slot.staffName;}))
+    state.slot=null;
+  if(!result.slots.length){
+    box.className='msg err';box.textContent='呢日暫時無啱你嘅時間。可以試下之後幾日：';
+    var any=false;
+    for(var i=1;i<=7;i++){
+      var d=C.addDays(state.date,i);
+      if(d>maxDateStr())break;
+      any=true;
+      (function(dd){
+        var b=document.createElement('button');b.type='button';
+        b.textContent=dd.slice(5)+'（週'+weekdayLabel(dd)+'）';
+        b.addEventListener('click',function(){$('date').value=dd;state.slot=null;refresh();});
+        next.appendChild(b);
+      })(d);
+    }
+    if(!any)box.textContent='呢日暫時無啱你嘅時間，而且已到最遠可預約日期（'+maxDateStr()+'）。';
+    updateSummary();return;
+  }
+  box.className='';box.innerHTML='';
+  var grid=document.createElement('div');grid.className='grid';
+  result.slots.forEach(function(s){
+    var b=document.createElement('button');b.type='button';
+    b.className='choice slot'+(state.slot&&state.slot.time===s.time&&state.slot.staffName===s.staffName?' sel':'');
+    b.dataset.time=s.time;b.dataset.staff=s.staffName;
+    b.textContent=s.time+'–'+s.end;
+    var sm=document.createElement('small');
+    sm.textContent=s.staffName+(s.availableStaff>1?'（可揀師傅 '+s.availableStaff+' 位）':'');
+    b.appendChild(sm);grid.appendChild(b);
+  });
+  box.appendChild(grid);
+  if(state.busy)applyBusy();
+  updateSummary();
+}
+function updateSummary(){
+  var svc=selectedServices(),dur=duration();
+  var slotTxt=state.slot?state.slot.time+'–'+endTime(state.slot.time,dur)+'｜'+state.slot.staffName:'未揀時間';
+  $('summary').textContent=svc.length?
+    state.shop+'｜'+(state.date||'未揀日期')+' '+slotTxt+'｜'+dur+' 分鐘':'未揀服務';
+  var phone=$('phone').value, phoneOk=C.isValidHKPhone(phone);
+  var hint=$('phone-hint');
+  if(phone.trim()&&!phoneOk){hint.textContent='請填電話頭5位（系統只儲存頭5位）';hint.style.color='';}
+  else if(phoneOk&&phone.replace(/[^\d]/g,'').length>5){
+    // 填多過 5 位：即時講明系統只會留頭5位，唔會儲存完整號碼
+    hint.textContent='系統只會儲存電話頭5位：'+C.normalizePhone(phone);hint.style.color='#065f46';
+  } else {hint.textContent='';hint.style.color='';}
+  var svcOk=C.validateServiceSelection(Array.from(state.serviceIds),state.settings).ok;
+  $('submit').disabled=!!(state.busy||state.hold||!state.slot||!svc.length||!svcOk||
+    !$('name').value.trim()||!phoneOk);
+  $('submit').textContent=state.hold?'已預留，請喺彈窗確認':(state.busy?'處理緊…':'預留呢個時間');
+}
+function candidate(status){
+  var svc=selectedServices();
+  var emp=C.migrateEmployees(state.data?state.data.employees:[]).find(function(e){return e.name===state.slot.staffName;})||{};
+  return {shop:state.shop,staffName:state.slot.staffName,staffId:emp.id||'',date:state.date,start:state.slot.time,
+    duration:duration(),serviceIds:Array.from(state.serviceIds),item:svc.map(function(s){return s.zh;}).join(' + '),
+    serviceType:Array.from(new Set(svc.map(function(s){return s.category;}))).join(','),
+    customer:C.scrubLongDigits($('name').value.trim()),phone:C.normalizePhone($('phone').value),
+    remarks:C.scrubLongDigits($('remarks').value.trim()),source:'booking-test',status:status||'held',
+    assignmentMode:state.staff==='auto'?'auto':'designated',autoAssign:state.staff==='auto',
+    holdExpiresAt:status==='held'?Date.now()+state.settings.holdMinutes*60000:null};
+}
+async function freshContext(){
+  var fresh=await fetchContext(state.date);
+  state.settings=fresh.settings;state.data=fresh.data;lastLoadAt=Date.now();
+  updateDateBounds();renderShops();renderServices();
+  return Object.assign({},state.data,{now:new Date()});
+}
+function stopHoldTimer(){if(holdTimer){clearInterval(holdTimer);holdTimer=null;}}
+function showHoldModal(){
+  var b=state.hold;if(!b)return;
+  showModal('⏳ 已幫你預留 '+state.settings.holdMinutes+' 分鐘',
+    esc(b.shop)+'｜'+esc(b.date)+' '+esc(b.start)+'–'+esc(endTime(b.start,b.duration))+
+    '<br>師傅：'+esc(b.staffName)+'<br>服務：'+esc(b.item)+'（'+b.duration+' 分鐘）'+
+    '<br>預留到期：'+hkClock(b.holdExpiresAt)+'（香港時間），剩餘 <b id="hold-count">--</b>'+
+    '<br><br>請確認無誤先撳「確認預約」；唔確認，預留會自動過期釋放。',
+    [{t:'✅ 確認預約',cls:'green',fn:confirmHold},{t:'取消預留',cls:'grey',fn:cancelHold}]);
+  stopHoldTimer();
+  var tick=function(){
+    var left=b.holdExpiresAt-Date.now();
+    var el=$('hold-count');
+    if(left<=0){expireHoldUI();return;}
+    if(el)el.textContent=Math.floor(left/60000)+' 分 '+String(Math.floor(left%60000/1000)).padStart(2,'0')+' 秒';
+  };
+  tick();holdTimer=setInterval(tick,500);
+}
+async function expireHoldUI(){
+  stopHoldTimer();state.hold=null;state.slot=null;updateSummary();
+  showModal('預留已過期','預留時間已過，時段已釋放。請重新揀時間。',
+    [{t:'好',cls:'green',fn:function(){closeModal();return loadData();}}]);
+}
+async function createHold(){
+  if(!state.slot||state.busy||state.hold)return;
+  setBusy(true);$('submit').textContent='預留緊…';
+  try{
+    // 提交前即時重讀排班/假期/微調/設定/預約，避免用開頁時舊快照訂錯
+    var ctx=await freshContext();
+    var cand=candidate('held');
+    var v=C.validateCandidate(ctx,cand);
+    if(!v.ok){
+      state.slot=null;
+      showModal('😢 呢個時間啱啱無咗',esc(v.reasons.join('；'))+'<br><br>我哋幫你重新載入最新空檔。',
+        [{t:'重新揀時間',cls:'green',fn:closeModal}]);
+      refresh(false);return;
+    }
+    var res=await withTimeout(C.createBookingAtomic(database,ctx,cand),15000,'預留');
+    if(!res.ok){
+      state.slot=null;
+      showModal('😢 呢個時間啱啱無咗',esc((res.reasons||[]).join('；'))+'<br><br>我哋幫你重新載入最新空檔。',
+        [{t:'重新揀時間',cls:'green',fn:closeModal}]);
+      await loadData();return;
+    }
+    state.hold=Object.assign({},cand,res);
+    showHoldModal();
+  }catch(e){
+    showModal('預留失敗','未成功預留：'+esc(e&&e.message?e.message:String(e))+'<br>請檢查網絡後再試，唔會重複落單。',
+      [{t:'再試',cls:'green',fn:closeModal}]);
+    refresh(false);
+  }finally{
+    setBusy(false);
+  }
+}
+async function confirmHold(){
+  var b=state.hold;if(!b||state.busy)return;
+  if(b.holdExpiresAt&&b.holdExpiresAt<=Date.now()){await expireHoldUI();return;}
+  stopHoldTimer();setBusy(true);
+  try{
+    var ctx=await freshContext();
+    var res=await withTimeout(C.confirmBookingAtomic(database,b,ctx),15000,'確認');
+    if(!res.ok){
+      state.hold=null;state.slot=null;
+      showModal('確認唔到',esc((res.reasons||[]).join('；'))+'<br>請重新揀時間。',
+        [{t:'重新揀時間',cls:'green',fn:function(){closeModal();return loadData();}}]);
+      return;
+    }
+    state.hold=null;state.slot=null;
+    var ref=String(b.id||'').slice(-6);
+    state.waMsg='✨ 水晶閣預約確認（正式版）\n分店：'+b.shop+'\n日期：'+b.date+' '+b.start+'–'+endTime(b.start,b.duration)+
+      '\n師傅：'+b.staffName+'\n服務：'+b.item+'（'+b.duration+' 分鐘）\n顧客：'+b.customer+
+      '（電話頭5位 '+C.displayPhone(b.phone)+'）'+(ref?'\n預約編號：'+ref:'')+(b.remarks?'\n備註：'+C.scrubLongDigits(b.remarks):'');
+    showModal('✅ 預約完成',esc(state.waMsg).replace(/\n/g,'<br>')+'<br><br>後台同排班頁會即時見到呢個預約。',
+      [{t:C.normalizeWhatsAppNumber(state.settings.whatsappNumber)?'💬 用 WhatsApp 傳送確認':'📋 複製確認訊息',
+        cls:'green',fn:sendWhatsApp},
+       {t:'完成',cls:'grey',fn:function(){closeModal();return loadData();}}]);
+  }catch(e){
+    showModal('未確認成功','確認時出錯：'+esc(e&&e.message?e.message:String(e))+
+      '<br>預約<b>未</b>確認成功，預留仍在（未過期前可再試）。',
+      [{t:'再試確認',cls:'green',fn:confirmHold},{t:'取消預留',cls:'grey',fn:cancelHold}]);
+    if(state.hold)showHoldTimerOnly();
+  }finally{
+    setBusy(false);
+  }
+}
+function showHoldTimerOnly(){
+  // 確認失敗後 modal 已換成重試版；倒數照行，到期自動更新 UI
+  var b=state.hold;if(!b)return;
+  stopHoldTimer();
+  holdTimer=setInterval(function(){if(b.holdExpiresAt-Date.now()<=0)expireHoldUI();},500);
+}
+async function cancelHold(){
+  var b=state.hold;if(state.busy)return;
+  if(!b){closeModal();return;}
+  stopHoldTimer();setBusy(true);
+  try{
+    var res=await withTimeout(C.cancelBookingAtomic(database,b),15000,'取消預留');
+    if(!res.ok){
+      showModal('取消唔到',esc((res.reasons||[]).join('；')),
+        [{t:'再試',cls:'green',fn:cancelHold},{t:'返去確認',cls:'grey',fn:showHoldModal}]);
+      return;
+    }
+    state.hold=null;state.slot=null;closeModal();
+    await loadData();
+  }catch(e){
+    showModal('取消失敗','取消預留時出錯：'+esc(e&&e.message?e.message:String(e))+'<br>預留可能仍在，未過期前可再試。',
+      [{t:'再試取消',cls:'green',fn:cancelHold},{t:'返去確認',cls:'grey',fn:showHoldModal}]);
+  }finally{
+    setBusy(false);
+  }
+}
+function enquiry(){
+  var svc=selectedServices().map(function(s){return s.zh;}).join(' + ')||'未揀服務';
+  state.waMsg='你好，我想查詢水晶閣 '+state.shop+' 預約。\n日期：'+(state.date||'未定')+
+    '\n服務：'+svc+
+    '\n指定師傅：'+(state.staff&&state.staff!=='auto'?state.staff:'系統分配')+
+    ($('name').value.trim()?'\n姓名：'+C.scrubLongDigits($('name').value.trim()):'')+
+    ($('phone').value.trim()?'\n電話頭5位：'+C.normalizePhone($('phone').value):'')+
+    '\n想要其他時間，請問有咩時間可以揀？';
+  return sendWhatsApp();
+}
+async function sendWhatsApp(){
+  var num=C.normalizeWhatsAppNumber(state.settings.whatsappNumber);
+  if(num&&num.length>=11){
+    window.location.href='https://wa.me/'+num+'?text='+encodeURIComponent(state.waMsg);
+    return;
+  }
+  var copied=false;
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(state.waMsg);copied=true;
+    }
+  }catch(e){}
+  if(!copied){
+    try{
+      var ta=document.createElement('textarea');ta.value=state.waMsg;
+      ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);
+      ta.select();copied=document.execCommand&&document.execCommand('copy');
+      document.body.removeChild(ta);
+    }catch(e){}
+  }
+  if(copied){
+    showModal('📋 已複製訊息','正式版未設定 WhatsApp 號碼，訊息已複製到剪貼簿：<br><br>'+
+      esc(state.waMsg).replace(/\n/g,'<br>'),
+      [{t:'好',cls:'green',fn:closeModal}]);
+  }else{
+    prompt('正式版未設定 WhatsApp 號碼，以下訊息可手動複製；正式版會喺後台設定號碼：',state.waMsg);
+  }
+}
+function showModal(title,html,actions){
+  stopHoldTimer();
+  $('modal-title').textContent=title;$('modal-text').innerHTML=html;
+  var box=$('modal-actions');box.innerHTML='';
+  (actions||[]).forEach(function(a){
+    var b=document.createElement('button');b.type='button';b.textContent=a.t;b.className=a.cls;
+    b.addEventListener('click',async function(){
+      box.querySelectorAll('button').forEach(function(x){x.disabled=true;});
+      try{await a.fn();}catch(e){
+        box.querySelectorAll('button').forEach(function(x){x.disabled=false;});
+      }
+    });
+    box.appendChild(b);
+  });
+  $('modal').style.display='flex';
+}
+function closeModal(){stopHoldTimer();$('modal').style.display='none';}
+
+// ---- 事件（全部 addEventListener / data-*，唔拼 inline onclick，避免師傅名引號注入）----
+$('shops').addEventListener('click',function(e){
+  var b=e.target.closest('[data-shop]');if(!b||state.busy)return;
+  state.shop=b.dataset.shop;state.slot=null;staffSig='';renderShops();refresh(false);
+});
+$('services').addEventListener('click',function(e){
+  var b=e.target.closest('[data-service-id]');if(!b||state.busy)return;
+  var id=b.dataset.serviceId;
+  if(state.serviceIds.has(id))state.serviceIds.delete(id);else state.serviceIds.add(id);
+  state.slot=null;staffSig='';renderServices();refresh(false);
+});
+$('slots').addEventListener('click',function(e){
+  var b=e.target.closest('[data-time]');if(!b||state.busy)return;
+  state.slot={time:b.dataset.time,staffName:b.dataset.staff};refresh(false);
+});
+$('date').addEventListener('change',function(){state.slot=null;staffSig='';refresh();});
+$('staff').addEventListener('change',function(){state.slot=null;refresh(false);});
+$('submit').addEventListener('click',createHold);
+$('enquiry-btn').addEventListener('click',enquiry);
+['name','remarks'].forEach(function(id){$(id).addEventListener('input',updateSummary);});
+$('phone').addEventListener('input',function(){
+  updateSummary();
+  clearTimeout(phoneTimer);
+  phoneTimer=setTimeout(function(){if(state.data&&!state.busy&&!state.hold)refresh(false);},400);
+});
+function maybeReloadStale(){
+  if(state.busy||state.hold||!state.data)return;
+  if(Date.now()-lastLoadAt>30000)loadData();
+}
+window.addEventListener('focus',maybeReloadStale);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)maybeReloadStale();});
+
+updateDateBounds();
+$('date').value=todayStr();state.date=todayStr();
+renderShops();renderServices();updateSummary();
+loadData();
+})();
+</script></body></html>

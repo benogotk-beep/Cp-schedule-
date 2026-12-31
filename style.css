@@ -1,3 +1,4 @@
+/* 分店智能排班系統 V12.4.11-三店正式版 style.css（由 V11.5 原樣式修改） */
 :root { --primary: #2563eb; --success: #0d9488; --danger: #dc2626; --warning: #d97706; --gray-bg: #f3f4f6; }
 body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--gray-bg); margin: 0; padding: 8px; color: #1f2937; -webkit-text-size-adjust: 100%; }
 #login-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.95); z-index: 9999; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(8px); }
@@ -17,10 +18,23 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .date-select { font-size: 14px; font-weight: bold; padding: 5px 8px; border-radius: 8px; border: 2px solid var(--primary); background: white; color: var(--primary); }
 .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
 @media(min-width: 768px) { .grid-4 { grid-template-columns: repeat(4, 1fr); } }
+/* 三店監控牌：一行三格 */
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
 .badge { padding: 6px; border-radius: 10px; text-align: center; border: 1px solid #e5e7eb; font-size: 12px; }
 .bg-ok { background-color: #def7ec; color: #03543f; border-color: #bcf0da; }
 .bg-warn { background-color: #fde8e8; color: #9b1c1c; border-color: #f8b4b4; }
 .bg-low { background-color: #fef08a; color: #713f12; border-color: #fde047; }
+/* 雲端狀態與提示（舊版缺失，補返） */
+.cloud-status { text-align: center; font-size: 12px; font-weight: bold; padding: 6px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e5e7eb; background: white; }
+.status-online { color: #03543f; background: #def7ec; border-color: #bcf0da; }
+.status-offline { color: #9b1c1c; background: #fde8e8; border-color: #f8b4b4; }
+.time-hint-banner { text-align: center; font-size: 12px; font-weight: bold; margin: 4px 0; }
+.schedule-warnings { background: #fff7ed; border: 1px dashed #fdba74; color: #9a3412; font-size: 12px; font-weight: bold; line-height: 1.6; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+.count-badge { display: inline-block; background: #e0e7ff; color: #3730a3; font-size: 10px; font-weight: bold; padding: 1px 6px; border-radius: 8px; margin-right: 4px; }
+.bg-alert-red { background: #fde8e8; color: #9b1c1c; font-weight: bold; text-align: center; }
+.bg-alert-lightgreen { background: #def7ec; color: #03543f; font-weight: bold; text-align: center; }
+.bg-alert-darkgreen { background: #059669; color: white; font-weight: bold; text-align: center; }
+.normal-cell { text-align: center; }
 .scroll-box { overflow-x: auto; margin-top: 6px; border-radius: 8px; border: 1px solid #e5e7eb; position: relative; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; background: white; font-size: 12px; }
 th, td { padding: 10px 8px; border-bottom: 1px solid #e5e7eb; border-right: 1px solid #e5e7eb; white-space: nowrap; }
@@ -35,14 +49,18 @@ select { padding: 5px; border: 1px solid #d1d5db; border-radius: 4px; font-size:
 .holiday-display-dot { width: 20px; height: 20px; border-radius: 50%; display: inline-block; background: #e5e7eb; line-height: 20px; text-align: center; font-weight: bold; font-size: 10px; color: #9ca3af; }
 .holiday-display-dot.active { background: #dc2626; color: white; }
 .shop-box { border-radius: 10px; margin-bottom: 10px; background: white; overflow: hidden; border: 1px solid #e5e7eb; }
-.shop-header { padding: 8px 10px; color: white; font-weight: bold; display: flex; justify-content: space-between; font-size: 13px; }
-.grid-6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; background: #f9fafb; }
+.shop-header { padding: 8px 10px; color: white; font-weight: bold; display: flex; justify-content: space-between; font-size: 13px; flex-wrap: wrap; gap: 4px; }
+/* 每店格位：iPad/桌面 4 欄（G2/G38A 8 格 = 2 行，F79A 4 格 = 1 行），三店一頁截圖睇得晒；手機 2 欄 */
+.grid-6, .grid-slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 8px; background: #f9fafb; }
+@media(min-width: 640px) { .grid-6, .grid-slots { grid-template-columns: repeat(4, 1fr); } }
 .slot-box { border: 1px solid #bfdbfe; border-radius: 8px; padding: 6px; background: white; min-height: 60px; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: transform 0.15s ease; position: relative; }
+.slot-box.apprentice { border-color: #5eead4; background: #f0fdfa; }
+.slot-role-tag { font-size: 10px; font-weight: bold; color: #0f766e; background: #ccfbf1; border-radius: 4px; padding: 0 5px; margin-top: 3px; }
 body.is-manager .slot-box { cursor: grab; }
 .slot-box.dragging { opacity: 0.4; transform: scale(0.95); border: 2px dashed #3b82f6; background: #eff6ff; }
 .slot-box.drag-over { border: 2px dashed var(--success) !important; background: #f0fdf4; }
 .manual-name-select { width: 100%; border: 1px solid #93c5fd; border-radius: 4px; font-weight: bold; font-size: 13px; color: #111827; background: #f8fafc; text-align: center; }
-.manual-time-select { width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; text-align: center; color: #1d4ed8; font-weight: bold; margin-top: 3px; }
+.manual-time-select, .manual-time-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; text-align: center; color: #1d4ed8; font-weight: bold; margin-top: 3px; box-sizing: border-box; }
 .slot-note-text { font-size: 10px; color: #ea580c; font-weight: bold; margin-top: 3px; text-align: center; max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff7ed; padding: 1px 4px; border-radius: 4px; }
 .btn { padding: 6px 12px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
 .btn-add { background: var(--success); color: white; margin-bottom: 8px; }
@@ -63,3 +81,88 @@ body.is-manager .slot-box { cursor: grab; }
 .sub-table-title { font-size: 13px; font-weight: bold; color: #374151; margin: 12px 0 4px 0; display: flex; align-items: center; gap: 4px; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 
+/* V12.1 手機/iPad 修正 */
+#login-username-input { letter-spacing: normal; }
+.scroll-box { -webkit-overflow-scrolling: touch; }
+@media(max-width: 480px) {
+  .badge { font-size: 11px; padding: 5px 2px; }
+  .sticky-col { min-width: 96px; }
+  .tab-btn { min-width: 64px; font-size: 11px; }
+  .shop-header { font-size: 12px; }
+  .manual-name-select { font-size: 12px; }
+}
+
+/* V12.4.1 L1：觸控目標加大（主要操作 40-44px）+ 放假表草稿狀態 */
+.btn { min-height: 40px; padding: 8px 14px; }
+.btn-del { min-height: 36px; padding: 6px 10px; }
+.btn-reset, .btn-invert, .btn-filter { min-height: 40px; padding: 8px 14px; }
+.tab-btn { min-height: 44px; }
+.holiday-btn { min-height: 40px; min-width: 52px; padding: 8px 12px; }
+input[type="text"], input[type="number"], input[type="password"] { padding: 8px; font-size: 13px; min-height: 36px; box-sizing: border-box; }
+select { padding: 8px; font-size: 13px; min-height: 40px; }
+.manual-name-select, .manual-time-input { min-height: 40px; }
+.login-btn { min-height: 48px; }
+.holiday-display-dot { width: 28px; height: 28px; line-height: 28px; font-size: 11px; }
+.holiday-dot-btn { border: 1px solid #d1d5db; cursor: pointer; padding: 0; min-height: 40px; min-width: 40px; border-radius: 50%; }
+.holiday-display-dot.draft-add { background: #f59e0b; color: white; }
+.holiday-display-dot.draft-remove { background: white; color: #dc2626; border: 2px dashed #dc2626; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* V12.4.5 放假只做預約：橙色「預」 */
+.holiday-btn.booking-only { background: #ffedd5 !important; color: #c2410c !important; border-color: #fdba74 !important; }
+.holiday-display-dot.booking-only { background: #ea580c; color: white; }
+.holiday-display-dot.draft-booking-only { background: #fff7ed; color: #c2410c; border: 2px dashed #ea580c; font-size: 9px; }
+
+/* V12.4.14 版面去蕪存菁：ⓘ 說明預設收起 */
+.info-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;border-radius:50%;border:1px solid #fbcfe8;background:#fff;color:#db2777;font-size:15px;line-height:1;cursor:pointer;vertical-align:middle;padding:0}
+.info-btn[aria-expanded="true"]{background:#db2777;color:#fff}
+.help-text{font-size:12px;color:#64748b;line-height:1.6;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin:8px 0;text-align:left;font-weight:normal}
+.help-text[hidden]{display:none!important}
+.title{font-size:19px!important;letter-spacing:0}
+.sub-table-title{font-size:14px}
+@media(max-width:480px){.title{font-size:17px!important}.info-btn{width:32px;height:32px;min-width:32px}}
+
+/* V12.4.14 手機版面優化（390px 為主）：唔切邊、窄名欄、緊湊行高 */
+html,body{max-width:100%;overflow-x:hidden}
+*,*::before,*::after{box-sizing:border-box}
+img,table,input,select,textarea,button{max-width:100%}
+.cp-nav{position:sticky;top:0;z-index:60;display:flex;gap:6px;margin-bottom:8px;padding:6px 0;background:inherit}
+.cp-nav a,.cp-nav button{flex:1 1 0;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;padding:10px 2px!important;font-size:15px}
+.cp-nav .cp-logout{flex:0 0 56px}
+.tab-bar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;padding:4px;position:relative;
+ -webkit-mask-image:linear-gradient(to right,#000 92%,transparent);mask-image:linear-gradient(to right,#000 92%,transparent)}
+.tab-bar::-webkit-scrollbar{display:none}
+.tab-btn{flex:0 0 auto;min-width:58px;scroll-snap-align:start;padding:8px 6px;white-space:nowrap}
+.card{padding:10px;margin-bottom:8px;overflow:hidden}
+.scroll-box{overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+table{table-layout:auto}
+th,td{padding:6px 5px}
+.sticky-col{width:84px;min-width:84px;max-width:84px;white-space:normal;word-break:break-word;padding:6px 4px;font-size:12px;line-height:1.35}
+.sticky-col .count-badge{display:block;margin:0 auto 2px;width:fit-content}
+.holiday-display-dot{width:32px;height:32px;line-height:32px}
+.holiday-dot-btn{min-width:40px;min-height:40px}
+.settings-row{flex-wrap:wrap;gap:6px}
+.settings-row input{flex:1 1 120px;min-width:0}
+.auth-banner{flex-wrap:wrap;gap:6px;padding:8px}
+.date-panel{gap:5px}.date-panel select{flex:1 1 auto;min-width:0}
+.grid-3{gap:5px}.badge{padding:5px 2px}
+.slot-box{min-height:52px;padding:5px}
+@media(max-width:480px){
+ body{padding:6px}
+ .tab-btn{min-width:56px;font-size:12px}
+ .sticky-col{width:84px;min-width:84px;max-width:84px}
+ th,td{padding:5px 4px;font-size:12px}
+ .login-box{width:94%;padding:18px 14px}
+ .decision-card{padding:10px}
+}
+
+/* V12.4.17 放假表手機再收窄（Chan 2026-12-31）：名欄 84→60px、說明入 ⓘ、日期格睇多啲 */
+.sticky-col{width:60px;min-width:60px;max-width:60px;padding:4px 2px;font-size:12px;line-height:1.3}
+.sticky-col .count-badge{display:block;margin:0 auto 1px;width:fit-content;padding:0 4px;font-size:9px}
+.holiday-emp-name{display:block;font-size:12px;line-height:1.25;word-break:break-word}
+.holiday-table th,.holiday-table td{padding:3px 2px}
+.holiday-table .holiday-dot-btn{min-width:40px;min-height:40px}
+@media(max-width:480px){
+ .sticky-col{width:60px;min-width:60px;max-width:60px}
+ .holiday-table th,.holiday-table td{padding:3px 2px}
+}
