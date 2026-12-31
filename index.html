@@ -136,7 +136,7 @@
 
             <button class="login-btn" id="login-submit-btn" onclick="window.triggerGateLogin()" style="width: 100%; padding: 12px; font-weight: bold;">登入</button>
             <div id="login-fail-hint" style="color:var(--danger); font-size:12px; font-weight:bold; margin-top:10px; display:none;">❌ 帳號或密碼錯誤，請重新輸入！</div>
-            <div style="margin-top:10px;text-align:left;font-size:12px;color:#64748b">正式版 <button type="button" class="info-btn" aria-label="登入說明" aria-expanded="false" aria-controls="help-login" onclick="window.toggleHelp('help-login',this)">ⓘ</button><div id="help-login" class="help-text" hidden><span>帳號密碼同正式版分開。首次設定管理員：帳號 <b>admin</b>，密碼欄入新密碼（最少 6 位），撳登入確認。員工用編號同派發密碼登入。</span></div></div>
+            <div style="margin-top:10px;text-align:left;font-size:12px;color:#64748b">正式版 <button type="button" class="info-btn" aria-label="登入說明" aria-expanded="false" aria-controls="help-login" onclick="window.toggleHelp('help-login',this)">ⓘ</button><div id="help-login" class="help-text" hidden><span>管理員用帳號 <b>admin</b> 同原本正式版管理員密碼登入。員工用編號同派發密碼登入。</span></div></div>
         </div>
     </div>
 
@@ -617,7 +617,7 @@
                             window.__completeLogin('manager', null, hasCloud, '🎉 管理員密碼設定完成，歡迎！');
                         }).catch(function(err) {
                             window.__setLoginBusy(false);
-                            window.showSafeAlert('❌ 寫入設定失敗', '管理員密碼未能寫入雲端測試區：' + ((err && err.message) || err) + '。未登入。最常見原因係 Firebase Rules 未開放 v8_* 路徑寫入，或者未連線。請檢查後再試。', '🔑');
+                            window.showSafeAlert('❌ 寫入設定失敗', '管理員密碼未能寫入雲端正式區：' + ((err && err.message) || err) + '。未登入。最常見原因係 Firebase Rules 未開放 v8_* 路徑寫入，或者未連線。請檢查後再試。', '🔑');
                         });
                         return;
                     }
