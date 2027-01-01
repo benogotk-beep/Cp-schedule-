@@ -6,8 +6,8 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title id="web-title-tag">分店智能排班系統 V12.4.19-三店測試版</title>
-    <link rel="stylesheet" href="style-test.css?v=12.4.19">
+    <title id="web-title-tag">分店智能排班系統 V12.4.20-三店測試版</title>
+    <link rel="stylesheet" href="style-test.css?v=12.4.20">
     
     <!-- 🔮 1. 全域安全自鎖樣式 (解決導航鎖定與選單消失衝突) -->
     <style>
@@ -151,7 +151,7 @@
         </div>
     </div>
 
-    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.4.19</div>
+    <div style="background:#fef9c3; border:2px dashed #eab308; color:#854d0e; font-weight:bold; font-size:13px; text-align:center; padding:8px; border-radius:8px; margin-bottom:10px;">🧪 測試版 V12.4.20</div>
     <nav class="cp-nav"><a href="test.html" aria-current="page" style="flex:1;text-align:center;background:#db2777;color:#fff;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📅 排班</a><a href="booking-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">💅 預約</a><a href="crm-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">📇 客戶</a><a href="admin-test.html" style="flex:1;text-align:center;background:#fff;border:1px solid #fbcfe8;color:#9d174d;font-weight:800;text-decoration:none;padding:12px;border-radius:12px">🔐 管理</a></nav>
 
     <!-- 🏷️ 標籤導航列 -->
@@ -180,7 +180,7 @@
         </div>
 
         <div class="card">
-            <div class="title" id="page-main-title">分店智能排班系統 V12.4.19-三店測試版</div>
+            <div class="title" id="page-main-title">分店智能排班系統 V12.4.20-三店測試版</div>
             <div class="date-panel">
                 <select id="schedule-year-select" class="select-yr" onchange="handleDateContextChange()"></select>
                 <select id="schedule-month-select" class="select-mo" onchange="handleDateContextChange()"></select>
@@ -203,7 +203,7 @@
     <div id="tab-my-month" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" style="margin-bottom:12px;">👤 我的排班與放假 <button type="button" class="info-btn" aria-label="放假說明" aria-expanded="false" aria-controls="help-leave" onclick="window.toggleHelp('help-leave',this)">ⓘ</button></div>
-            <div id="help-leave" class="help-text" hidden>放假掣撳一下循環：返工 → 🏖️ 放假 → 🟠 放假只做預約（照計放假，只喺預約時間返嚟做完就走，唔入常規排班）→ 返工。改完記得撳下面儲存。</div>
+            <div id="help-leave" class="help-text" hidden>放假掣撳一下循環：返工 → 🏖️ 放假 → 🟠 放假只做預約（照計放假，只喺預約時間返嚟做完就走，唔入常規排班）→ 返工。未申報：Part-time 預設全月休息（撳日子揀返工日）、Full-time／學徒預設全月返工。全月不放假請撳「不放假」。改完記得撳下面儲存。</div>
             
             <div class="force-show-flex" style="flex-direction:column; gap:12px; margin-bottom:16px; background:#f8fafc; padding:14px; border-radius:12px; border:1px solid #e2e8f0;">
                 <div class="force-show-flex" style="justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; display: flex !important;">
@@ -223,9 +223,11 @@
                         <select id="my-month-staff-select" style="font-size:14px; padding:4px 8px; border-radius:6px; border:2px solid var(--primary); font-weight:bold; outline:none; background:white;" onchange="renderIndividualMonthCalendar()"></select>
                     </div>
                     <button class="btn-invert" id="my-month-invert-btn" onclick="invertIndividualEmployeeHolidays()" style="display:inline-block !important; padding:8px 16px;">🔄 反選假期</button>
+                    <button class="btn-invert" id="my-month-no-leave-btn" onclick="window.declareNoLeave()" style="display:inline-block !important; padding:8px 16px; background:#059669; color:white;">✅ 不放假</button>
                 </div>
             </div>
 
+            <div id="leave-declaration-status" style="text-align:center;font-size:13px;font-weight:bold;padding:8px;border-radius:8px;margin-bottom:10px;background:#ecfdf5;color:#065f46;">申報狀態載入中…</div>
             <div class="scroll-box" style="max-height: 60vh;">
                 <table>
                     <thead>
@@ -250,6 +252,11 @@
     <div id="tab-analysis" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" id="analysis-title-text" style="margin-bottom: 8px;">人手分析</div>
+            <div style="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                <div style="display:inline-flex;align-items:center;background:white;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;"><label style="font-size:13px;font-weight:bold;color:#4b5563;margin-right:6px;">年份</label><select id="analysis-year-select" style="font-size:14px;padding:4px 8px;border-radius:6px;border:2px solid var(--primary);font-weight:bold;background:white;" onchange="window.syncMonthSelectorToMain('analysis')"></select></div>
+                <div style="display:inline-flex;align-items:center;background:white;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;"><label style="font-size:13px;font-weight:bold;color:#4b5563;margin-right:6px;">月份</label><select id="analysis-month-select" style="font-size:14px;padding:4px 8px;border-radius:6px;border:2px solid var(--primary);font-weight:bold;background:white;" onchange="window.syncMonthSelectorToMain('analysis')"></select></div>
+            </div>
+            
             <div style="display:flex; gap:6px; justify-content:center; margin-bottom:10px; flex-wrap:wrap;">
                 <button class="btn-filter active" id="filter-all" onclick="applyColumnFilter('all')">全部</button>
                 <button class="btn-filter" id="filter-mani" onclick="applyColumnFilter('mani')">師傅</button>
@@ -270,6 +277,13 @@
                         </tr>
                     </thead>
                     <tbody id="analysis-table-body"></tbody>
+                </table>
+            </div>
+            <div class="sub-table-title">⚠️ 未申報放假資料員工</div>
+            <div class="scroll-box" style="max-height: 25vh; border: 1px solid #f59e0b;">
+                <table>
+                    <thead><tr style="background:#fffbeb;"><th style="text-align:left; padding:6px 10px;">員工姓名</th><th style="text-align:center; padding:6px 10px;">職位</th><th style="text-align:center; padding:6px 10px;">未申報預設</th></tr></thead>
+                    <tbody id="undeclared-leave-body"></tbody>
                 </table>
             </div>
             <div class="sub-table-title">出勤統計</div>
@@ -327,7 +341,11 @@
     <div id="tab-holidays" class="tab-content" style="display: none;">
         <div class="card">
             <div class="title" style="margin-bottom: 10px;"><span id="holiday-title-text">放假表</span> <button type="button" class="info-btn" aria-label="放假表說明" aria-expanded="false" aria-controls="help-holiday-table" onclick="window.toggleHelp('help-holiday-table',this)">ⓘ</button></div>
-            <div id="help-holiday-table" class="help-text" hidden>假＝已批准放假　預＝放假只做預約（照計放假）　待＝草稿新增　刪＝草稿取消。撳格循環：返工 → 放假 → 只做預約 → 返工；表頭人數按已批准假期＋微調計。</div>
+            <div id="help-holiday-table" class="help-text" hidden>假＝已批准放假　預＝放假只做預約（照計放假）　待＝草稿新增　刪＝草稿取消　未＝未申報（Part-time 預設休息，撳一下改嗰日返工）。撳格循環：返工 → 放假 → 只做預約 → 返工；表頭人數按有效假期（連未申報預設）＋微調計。</div>
+<div style="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                <div style="display:inline-flex;align-items:center;background:white;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;"><label style="font-size:13px;font-weight:bold;color:#4b5563;margin-right:6px;">年份</label><select id="holiday-year-select" style="font-size:14px;padding:4px 8px;border-radius:6px;border:2px solid var(--primary);font-weight:bold;background:white;" onchange="window.syncMonthSelectorToMain('holiday')"></select></div>
+                <div style="display:inline-flex;align-items:center;background:white;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;"><label style="font-size:13px;font-weight:bold;color:#4b5563;margin-right:6px;">月份</label><select id="holiday-month-select" style="font-size:14px;padding:4px 8px;border-radius:6px;border:2px solid var(--primary);font-weight:bold;background:white;" onchange="window.syncMonthSelectorToMain('holiday')"></select></div>
+            </div>
             <div id="holiday-scroll-box" class="scroll-box" style="max-height: 65vh;">
                 <table class="holiday-table">
                     <thead><tr id="holiday-table-header-row"></tr></thead>
@@ -408,8 +426,8 @@
     <div id="tab-bookings" style="display: none !important;"><div id="live-bookings-container"></div></div>
 
     <!-- 2. 原生 App.js 動態排班系統主程式載入 -->
-    <script src="shared-test.js?v=12.4.19"></script>
-    <script src="app-test.js?v=12.4.19"></script>
+    <script src="shared-test.js?v=12.4.20"></script>
+    <script src="app-test.js?v=12.4.20"></script>
 
     <!-- 3. 🔮 100% 安全與舊版設備相容 ES5 守護腳本 -->
     <script>
@@ -960,6 +978,23 @@
                         return;
                     }
 
+                    if (window.__noLeaveIntent) delete window.__noLeaveIntent[name + '|' + state.currentYear + '-' + state.currentMonth];
+                    var empTgl = (state.employees || []).filter(function(e){ return e && e.name === name; })[0];
+                    var ptUndeclared = empTgl && empTgl.role === 'Part-time' && typeof window.leaveDeclarationStatus === 'function' &&
+                        window.leaveDeclarationStatus(empTgl, state.holidays, state.pendingApprovals) === 'undeclared' &&
+                        !(typeof window.isHolidaysDraftDirty === 'function' && window.isHolidaysDraftDirty(name));
+                    if (ptUndeclared) {
+                        // 未申報兼職預設全月休息：第一次撳某日 = 嗰日返工，其餘日子（今日起）入草稿做休息
+                        var totalD = window.getDaysInMonthFallback(state.currentYear, state.currentMonth);
+                        var startD = 1;
+                        if (state.currentRole !== 'manager' && state.currentYear === now.getFullYear() && state.currentMonth === now.getMonth() + 1) startD = now.getDate();
+                        var mat = [];
+                        for (var dd = startD; dd <= totalD; dd++) { if (dd !== day) mat.push(dd); }
+                        state.localHolidaysDraft[name] = mat;
+                        if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
+                        if (typeof window.showToastMessage === 'function') window.showToastMessage('✅ 已揀 ' + day + ' 號返工，其餘日子預設休息；可再撳其他日子加返工日，記得儲存申報。');
+                        return;
+                    }
                     // V12.4.5 循環：返工 -> 放假 -> 放假只做預約 -> 返工
                     state.localHolidaysDraft[name] = window.normalizeDayList(state.localHolidaysDraft[name]);
                     var curStatus = window.holidayStatusForDay(state.localHolidaysDraft[name], day);
@@ -1194,8 +1229,7 @@
                     var emp = (state.employees || []).filter(function(e) { return e && e.name === staffName; })[0];
                     var currentApproved = window.normalizeDayList(state.holidays[staffName]);
                     var nextApproved = window.setHolidayDayStatus(currentApproved, day, approveAs);
-                    var leaveLimit = emp.role === 'Part-time'
-                        ? window.settingNum(state.settings && state.settings.maxPtLeave, 10)
+                    var leaveLimit = emp.role === 'Part-time' ? Infinity
                         : window.settingNum(state.settings && state.settings.maxFtLeave, 4);
                     if (nextApproved.length > leaveLimit &&
                         !window.confirm(staffName + ' 批准後放假 ' + nextApproved.length + ' 天，超出每月上限 ' + leaveLimit + ' 天。確定批准？')) return;
@@ -1207,12 +1241,16 @@
                         pending: JSON.parse(JSON.stringify(state.pendingApprovals || {}))
                     };
                     state.holidays[staffName] = nextApproved;
+                    state.holidays._declarations = state.holidays._declarations || {};
+                    state.holidays._declarations[staffName] = { status: 'declared', updatedAt: Date.now(), by: 'manager-approval' };
                     // 中-7：只更新該日草稿，保留管理員其他未儲存草稿修改
                     state.localHolidaysDraft = state.localHolidaysDraft || {};
                     state.localHolidaysDraft[staffName] = window.setHolidayDayStatus(
                         state.localHolidaysDraft[staffName] || currentApproved, day, approveAs);
-                    var holidayWrite = window.cloudWrite(window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName, 'set', nextApproved,
-                        { localKey: window.DB_PREFIX + 'holidays_' + monthKey, localValue: state.holidays });
+                    var holidayWrite = window.cloudWriteMany([
+                        { path: window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName, op: 'set', value: nextApproved, label: staffName + ' 放假', opts: { localKey: window.DB_PREFIX + 'holidays_' + monthKey, localValue: state.holidays } },
+                        { path: window.DB_PREFIX + 'holidays/' + monthKey + '/_declarations/' + staffName, op: 'set', value: state.holidays._declarations[staffName], label: staffName + ' 申報狀態' }
+                    ]);
                     holidayWrite.then(function() {
                         return window.removePendingApprovalItem(key, day, isNewFormat, allDraftHols, monthKey);
                     }).then(function(result) {
@@ -1304,6 +1342,10 @@
                     // 新增放假日（普通或只做預約都計，照計放假）
                     var addedDays = draftHols.map(window.holidayEntryDay)
                         .filter(function(dy) { return window.holidayStatusForDay(originalHols, dy) === null; });
+                    var empSave = (state.employees || []).filter(function(e) { return e && e.name === staffName; })[0];
+                    var ptFirstDeclare = !!(empSave && empSave.role === 'Part-time' && typeof window.leaveDeclarationStatus === 'function' &&
+                        window.leaveDeclarationStatus(empSave, state.holidays, state.pendingApprovals) === 'undeclared');
+                    var noLeaveIntent = !!(window.__noLeaveIntent && window.__noLeaveIntent[staffName + '|' + state.currentYear + '-' + state.currentMonth]);
 
                     // 中-4：告急理由由資料推導（新增日告急+備註空），唔靠 DOM class
                     var noteByDay = {};
@@ -1311,7 +1353,7 @@
                         if (!inputs[i].disabled) noteByDay[inputs[i].getAttribute('data-day')] = inputs[i].value.trim();
                     }
                     if (!isManager) {
-                        var missingReasonDays = addedDays.filter(function(dy) {
+                        var missingReasonDays = ptFirstDeclare ? [] : addedDays.filter(function(dy) {
                             return window.isManpowerShortageOnDay(dy, staffName) && !(noteByDay[dy] || '');
                         });
                         if (missingReasonDays.length) {
@@ -1347,8 +1389,8 @@
                         }
                         var empInfo = (state.employees || []).filter(function(e) { return e && e.name === staffName; })[0];
                         var leaveLimit = null;
-                        if (empInfo && empInfo.role === 'Part-time') leaveLimit = window.settingNum(state.settings && state.settings.maxPtLeave, 10);
-                        else if (empInfo) leaveLimit = window.settingNum(state.settings && state.settings.maxFtLeave, 4); // 學徒暫跟全職上限（待 Chan 確認）
+                        // V12.4.20 Part-time 未申報預設全月休息，申報休息日唔受放假上限限制
+                        if (empInfo && empInfo.role !== 'Part-time') leaveLimit = window.settingNum(state.settings && state.settings.maxFtLeave, 4); // 學徒暫跟全職上限（待 Chan 確認）
                         var pendingDistinctDays = {};
                         Object.keys(state.pendingApprovals || {}).forEach(function(k) {
                             var it = state.pendingApprovals[k];
@@ -1407,6 +1449,7 @@
 
                     var finishSuccess = function(result, nextApproved, pendingDays) {
                         state.localHolidaysDraft[staffName] = nextApproved.slice();
+                        if (window.__noLeaveIntent) delete window.__noLeaveIntent[staffName + '|' + state.currentYear + '-' + state.currentMonth];
                         // 中-14：只清呢位員工嘅 dirty，其他人草稿保護保留
                         if (typeof window.clearHolidaysDraftDirty === 'function') window.clearHolidaysDraftDirty(staffName);
                         Object.keys(window.__noteDrafts || {}).forEach(function(k) {
@@ -1431,8 +1474,14 @@
                         if (typeof renderIndividualMonthCalendar === 'function') renderIndividualMonthCalendar();
                     };
                     var baseWrites = function(nextApproved) {
+                        var hasPending = typeof pendingDays !== 'undefined' && pendingDays && pendingDays.length > 0;
+                        var declStatus = (draftHols.length === 0 && !hasPending) ? 'no_leave' : 'declared';
+                        var declVal = { status: declStatus, updatedAt: Date.now(), by: isManager ? 'manager' : 'employee' };
+                        state.holidays._declarations = state.holidays._declarations || {};
+                        state.holidays._declarations[staffName] = declVal;
                         return [
                             { path: window.DB_PREFIX + 'holidays/' + monthKey + '/' + staffName, op: 'set', value: nextApproved, label: staffName + ' 放假', opts: { localKey: window.DB_PREFIX + 'holidays_' + monthKey, localValue: state.holidays } },
+                            { path: window.DB_PREFIX + 'holidays/' + monthKey + '/_declarations/' + staffName, op: 'set', value: declVal, label: staffName + ' 申報狀態' },
                             { path: window.DB_PREFIX + 'special_notes/' + monthKey + '/' + staffName, op: 'set', value: state.notes[staffName], label: staffName + ' 備註', opts: { localKey: window.DB_PREFIX + 'notes_' + monthKey, localValue: state.notes } }
                         ];
                     };
@@ -1455,7 +1504,7 @@
                     var effectiveLockDay = Math.min(lockD, window.getDaysInMonthFallback(realYearNum, realMonthNum));
                     var isAfterLockDay = (realDayNum >= effectiveLockDay && (state.currentYear < limitYear || (state.currentYear === limitYear && state.currentMonth <= limitMonth)));
                     addedDays.forEach(function(dy) {
-                        if (window.isManpowerShortageOnDay(dy, staffName) || isAfterLockDay) pendingDays.push(dy);
+                        if ((!ptFirstDeclare && window.isManpowerShortageOnDay(dy, staffName)) || isAfterLockDay) pendingDays.push(dy);
                         else autoApprovedDays.push(dy);
                     });
                     var nextApprovedHolidays = latestApprovedHols.filter(function(e) { return removedDays.indexOf(window.holidayEntryDay(e)) === -1; });

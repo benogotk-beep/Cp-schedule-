@@ -1,5 +1,5 @@
 /**
-* 🔮 水晶閣排班 V12.4.16 測試版 - 核心邏輯引擎 (app-test.js)
+* 🔮 水晶閣排班 V12.4.17 測試版 - 核心邏輯引擎 (app-test.js)
 * 三間店：F79A（常規 3 師傅）、G2（常規 6 師傅 + 1 學徒）、G38A（常規 6 師傅 + 1 學徒）
 * 舊五店資料會喺載入時自動遷移，唔會令頁面空白。
 */
@@ -18,7 +18,7 @@ bookings: [],
 currentRole: 'none', // 'none' | 'employee' | 'manager'
 localHolidaysDraft: {},
 settings: {
-webTitle: "水晶閣排班 V12.4.16 測試版",
+webTitle: "水晶閣排班 V12.4.17 測試版",
 lockDay: 26,
 maxFtLeave: 4,
 maxPtLeave: 10,
@@ -50,7 +50,7 @@ const SHOP_TECH_TARGETS = { F79A: 3, G2: 6, G38A: 6}; // 常規師傅人數（�
 const SHOP_APPRENTICE_TARGETS = { F79A: 0, G2: 1, G38A: 1}; // 常規學徒人數
 const SHOP_MIN_SLOTS = { F79A: 4, G2: 8, G38A: 8}; // 每店最少顯示格數（常規 + 1 後備格畀手動微調）
 const SHOP_HEADER_COLORS = { F79A: '#4f46e5', G2: '#0d9488', G38A: '#d97706'};
-const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.16 測試版";
+const DEFAULT_WEB_TITLE = "水晶閣排班 V12.4.17 測試版";
 const OLD_DEFAULT_WEB_TITLES = ["分店智能排班系統 V11.5-Ultimate Pro", "分店智能排班系統 V12.0-三店版", "分店智能排班系統 V12.1-三店版", "分店智能排班系統 V12.1-三店測試版", "分店智能排班系統 V12.3-三店測試版", "分店智能排班系統 V12.3.1-三店測試版", "分店智能排班系統 V12.3.2-三店測試版", "分店智能排班系統 V12.4.1-三店測試版", "分店智能排班系統 V12.4.2-三店測試版", "分店智能排班系統 V12.4.3-三店測試版", "分店智能排班系統 V12.4.4-三店測試版", "分店智能排班系統 V12.4.5-三店測試版", "分店智能排班系統 V12.4.6-三店測試版", "分店智能排班系統 V12.4.7-三店測試版", "分店智能排班系統 V12.4.8-三店測試版", "分店智能排班系統 V12.4.9-三店測試版", "分店智能排班系統 V12.4.10-三店測試版", "分店智能排班系統 V12.4.11-三店測試版", "水晶閣排班 V12.4.11 測試版"];
 
 // 舊店名 -> 新店名（只喺呢度出現舊名，用作資料遷移）
@@ -198,10 +198,59 @@ const out = {};
 if (!holidays || typeof holidays !== 'object') return out;
 Object.keys(holidays).forEach(name => {
 const key = normalizeName(name);
+if (key === '_declarations') return;
 if (key) out[key] = normalizeDayList(holidays[name]);
+});
+const decl = normalizeLeaveDeclarations(holidays._declarations);
+if (Object.keys(decl).length) out._declarations = decl;
+return out;
+}
+// V12.4.20 假期申報狀態（同 shared.js 一致）：_declarations 存喺 holidays/<month>。
+function normalizeLeaveDeclarations(raw){
+const out={};
+if(!raw||typeof raw!=='object')return out;
+Object.keys(raw).forEach(name=>{
+const key=normalizeName(name); if(!key||key.charAt(0)==='_')return;
+const v=raw[name]; const status=(v&&typeof v==='object')?String(v.status||''):String(v||'');
+if(status==='declared'||status==='no_leave')out[key]={status,updatedAt:(v&&v.updatedAt)||null,by:(v&&v.by)||''};
 });
 return out;
 }
+function isNoScheduleEmp(emp){
+return !!(emp&&(emp.noSchedule||(window.CPShared&&window.CPShared.isNoScheduleEmployee(emp))));
+}
+function leaveDeclarationStatus(emp,holidaysInput,pendingInput){
+if(!emp||isNoScheduleEmp(emp))return 'excluded';
+const name=normalizeName(emp.name); const holidays=normalizeHolidays(holidaysInput);
+const explicit=(holidays._declarations||{})[name];
+if(explicit)return explicit.status;
+if(normalizeDayList(holidays[name]).length)return 'declared';
+const pend=pendingInput?(Array.isArray(pendingInput)?pendingInput:Object.values(pendingInput)):[];
+if(pend.some(x=>x&&normalizeName(x.name)===name))return 'declared';
+return 'undeclared';
+}
+function effectiveHolidays(employees,holidaysInput,year,month,pendingInput){
+const out=normalizeHolidays(holidaysInput);
+const totalDays=new Date(year,month,0).getDate();
+(employees||[]).forEach(emp=>{
+if(!emp||isNoScheduleEmp(emp))return;
+const name=normalizeName(emp.name); if(!name)return;
+if(leaveDeclarationStatus(emp,out,pendingInput)!=='undeclared')return;
+if(normalizeRole(emp.role)==='Part-time')out[name]=Array.from({length:totalDays},(_,i)=>i+1);
+else if(!out[name])out[name]=[];
+});
+return out;
+}
+function undeclaredLeaveEmployees(employees,holidaysInput,pendingInput){
+return (employees||[]).filter(emp=>emp&&!isNoScheduleEmp(emp)&&leaveDeclarationStatus(emp,holidaysInput,pendingInput)==='undeclared')
+.map(emp=>({name:normalizeName(emp.name),role:normalizeRole(emp.role),defaultStatus:normalizeRole(emp.role)==='Part-time'?'全月預設休息':'全月預設返工'}));
+}
+window.normalizeLeaveDeclarations=normalizeLeaveDeclarations;
+window.leaveDeclarationStatus=leaveDeclarationStatus;
+window.effectiveHolidays=effectiveHolidays;
+window.undeclaredLeaveEmployees=undeclaredLeaveEmployees;
+window.__noLeaveIntent=window.__noLeaveIntent||{};
+
 function normalizeNotes(notes) {
 const out = {};
 if (!notes || typeof notes !== 'object') return out;
@@ -983,6 +1032,14 @@ if (moSel.innerHTML !== monthOptions.join('')) moSel.innerHTML = monthOptions.jo
 
 if (document.activeElement !== yrSel) yrSel.value = window.state.currentYear;
 if (document.activeElement !== moSel) moSel.value = window.state.currentMonth;
+// V12.4.20 分析頁/放假表年月選擇同主日期同步
+[['analysis-year-select','analysis-month-select'],['holiday-year-select','holiday-month-select'],['my-month-year-select','my-month-month-select']].forEach(pair=>{
+const y=document.getElementById(pair[0]), m=document.getElementById(pair[1]);
+if(y&&y.innerHTML!==yearOptions.join(''))y.innerHTML=yearOptions.join('');
+if(m&&m.innerHTML!==monthOptions.join(''))m.innerHTML=monthOptions.join('');
+if(y&&document.activeElement!==y)y.value=window.state.currentYear;
+if(m&&document.activeElement!==m)m.value=window.state.currentMonth;
+});
 syncDayDropdown();
 }
 
@@ -1061,6 +1118,15 @@ holTitle.innerText = `${window.state.currentYear}年${window.state.currentMonth}
 }
 }
 
+// V12.4.20 分析/放假表年月選擇 -> 主日期 context（載入該月資料）
+window.syncMonthSelectorToMain = function(prefix) {
+const y=document.getElementById(prefix+'-year-select'), m=document.getElementById(prefix+'-month-select');
+const mainYr=document.getElementById('schedule-year-select'), mainMo=document.getElementById('schedule-month-select');
+if(!y||!m||!mainYr||!mainMo)return;
+mainYr.value=y.value; mainMo.value=m.value;
+handleDateContextChange();
+initYearMonthDropdowns();
+};
 function populateStaffDropdown() {
     const sel = document.getElementById('my-month-staff-select');
     if (!sel) return;
@@ -1294,7 +1360,7 @@ function currentDateStr(dayNumber) {
 }
 function bookingConflictWarningsForDay(report, dayNumber) {
     const warnings = [];
-    const holidays = normalizeHolidays(window.state.holidays);
+    const holidays = effectiveHolidays(window.state.employees, window.state.holidays, window.state.currentYear, window.state.currentMonth, window.state.pendingApprovals);
     const cons = bookingConstraintsForDay(window.state.bookings || [], currentDateStr(dayNumber));
     const slotByName = {};
     ALL_SHOPS.forEach(shop => (report && report[shop] || []).forEach(slot => {
@@ -1396,7 +1462,7 @@ function calculateDaySchedule(dayNumber) {
 function calculateDayScheduleUncached(dayNumber, holidaysOverride) {
     const warnings = [];
     const isSun = new Date(window.state.currentYear, window.state.currentMonth - 1, dayNumber).getDay() === 0;
-    const holidays = normalizeHolidays(holidaysOverride || window.state.holidays);
+    const holidays = effectiveHolidays(window.state.employees, holidaysOverride || window.state.holidays, window.state.currentYear, window.state.currentMonth, window.state.pendingApprovals);
 
     const seenNames = {};
     const activeStaff = (window.state.employees || []).filter(e => {
@@ -1656,7 +1722,7 @@ window.extractSlotTime = extractSlotTime;
 // 時間格式/未登記時間/無時間（中-6；管理員可覆寫，但警告留痕顯示）
 function validateReportConsistency(report, dayNumber) {
     const warnings = [];
-    const holidays = normalizeHolidays(window.state.holidays);
+    const holidays = effectiveHolidays(window.state.employees, window.state.holidays, window.state.currentYear, window.state.currentMonth, window.state.pendingApprovals);
     const seen = {};
     ALL_SHOPS.forEach(shop => {
         (report[shop] || []).forEach(slot => {
@@ -1691,7 +1757,7 @@ function validateReportConsistency(report, dayNumber) {
 }
 
 function runScheduler() {
-    const holidays = normalizeHolidays(window.state.holidays);
+    const holidays = effectiveHolidays(window.state.employees, window.state.holidays, window.state.currentYear, window.state.currentMonth, window.state.pendingApprovals);
     const leavesToday = [];
     const bookingOnlyToday = [];
     (window.state.employees || []).filter(emp => !emp.noSchedule).forEach(emp => {
@@ -1798,7 +1864,7 @@ function fixBookingConflictsInOverride() {
     const cons = bookingConstraintsForDay(window.state.bookings || [], currentDateStr(window.state.currentDay));
     Object.values(cons).forEach(con => {
         // V12.4.7 只修正上班時間，基地店唔使搬去服務店
-        if (isLeaveDay(normalizeHolidays(window.state.holidays)[con.name], window.state.currentDay)) return; // 放假/只做預約唔拉入常規名單
+        if (isLeaveDay(effectiveHolidays(window.state.employees, window.state.holidays, window.state.currentYear, window.state.currentMonth, window.state.pendingApprovals)[con.name], window.state.currentDay)) return; // 放假/只做預約唔拉入常規名單
         const emp = (window.state.employees || []).find(e => normalizeName(e.name) === con.name);
         if (!emp || emp.noSchedule) return; // 特殊員工唔拉入常規名單
         const times = parseEmployeeTimes(emp);
@@ -2056,6 +2122,22 @@ function renderIndividualMonthCalendar() {
         if (staffSelect && staffSelect.value !== staffName) staffSelect.value = staffName;
     }
     if (!staffName) return;
+    const empInfo = (window.state.employees || []).find(e => e && e.name === staffName);
+    const declStatus = leaveDeclarationStatus(empInfo, window.state.holidays, window.state.pendingApprovals);
+    const intentKey = staffName + '|' + window.state.currentYear + '-' + window.state.currentMonth;
+    const noLeaveIntent = !!(window.__noLeaveIntent && window.__noLeaveIntent[intentKey]);
+    const statusBox = document.getElementById('leave-declaration-status');
+    if (statusBox) {
+        const roleTxt = empInfo ? normalizeRole(empInfo.role) : '';
+        statusBox.innerHTML = declStatus === 'excluded' ? '⭐ 不排班特殊員工，唔使申報假期。'
+            : noLeaveIntent ? '✅ 已揀「不放假」：全月返工，撳下面儲存後正式記錄。'
+            : declStatus === 'no_leave' ? '✅ 本月已申報：全月不放假。'
+            : declStatus === 'declared' ? '✅ 本月已申報假期（有待審申請亦計已申報）。'
+            : '⚠️ 本月未申報假期：' + (roleTxt === 'Part-time' ? 'Part-time 預設全月休息，撳日子揀返工日，再儲存申報。' : 'Full-time／學徒預設全月返工；如全月不放假請撳「不放假」再儲存。');
+        statusBox.style.background = declStatus === 'undeclared' && !noLeaveIntent ? '#fef3c7' : '#ecfdf5';
+        statusBox.style.color = declStatus === 'undeclared' && !noLeaveIntent ? '#92400e' : '#065f46';
+    }
+    const ptUndeclared = declStatus === 'undeclared' && empInfo && normalizeRole(empInfo.role) === 'Part-time' && !noLeaveIntent;
 
     const totalDays = window.getDaysInMonthFallback(window.state.currentYear, window.state.currentMonth);
     const realToday = new Date();
@@ -2076,7 +2158,8 @@ function renderIndividualMonthCalendar() {
         const dayReport = getDayReport(d);
         const activeManiCount = countReport(dayReport).totalMani;
 
-        const draftStatus = holidayStatusForDay(window.state.localHolidaysDraft[staffName], d);
+        const rawDraftStatus = holidayStatusForDay(window.state.localHolidaysDraft[staffName], d);
+        const draftStatus = (ptUndeclared && !window.isHolidaysDraftDirty(staffName)) ? 'leave' : rawDraftStatus;
         const approvedStatus = holidayStatusForDay(window.state.holidays[staffName], d);
         const pendingItem = Object.values(window.state.pendingApprovals || {}).find(x => x && x.name === staffName && Number(x.day) === d);
         const pendingStatus = (!approvedStatus && pendingItem) ? (pendingItem.leaveType === 'booking_only' ? 'booking_only' : 'leave') : null;
@@ -2091,8 +2174,12 @@ function renderIndividualMonthCalendar() {
             assignedTime = '<span style="color:#c2410c; font-size:11px;">' +
                 (wins.length ? escapeHtml(wins[0].label) : '(照計放假，嗰日暫無預約)') + '</span>';
         } else if (isHolidayDraft) {
-            assignedShop = '<span style="color:var(--danger); font-weight:bold;">放假要求 🏖️</span>';
-            assignedTime = '<span style="color:var(--danger); font-size:11px;">(待存/放假)</span>';
+            assignedShop = ptUndeclared && !window.isHolidaysDraftDirty(staffName)
+                ? '<span style="color:#92400e; font-weight:bold;">未申報・預設休息</span>'
+                : '<span style="color:var(--danger); font-weight:bold;">放假要求 🏖️</span>';
+            assignedTime = ptUndeclared && !window.isHolidaysDraftDirty(staffName)
+                ? '<span style="color:#92400e; font-size:11px;">(撳右邊揀返工)</span>'
+                : '<span style="color:var(--danger); font-size:11px;">(待存/放假)</span>';
         } else if (pendingStatus) {
             assignedShop = '<span style="color:#b45309; font-weight:bold;">⏳ 待審批' + (pendingStatus === 'booking_only' ? '（只做預約）' : '放假') + '</span>';
             assignedTime = '<span style="color:#b45309; font-size:11px;">(等管理員批准；撳「撤回」可取消申請)</span>';
@@ -2194,11 +2281,15 @@ function invertIndividualEmployeeHolidays() {
         }
     }
     window.state.localHolidaysDraft[staffName] = inverted;
+    if (window.__noLeaveIntent) delete window.__noLeaveIntent[staffName + '|' + window.state.currentYear + '-' + window.state.currentMonth];
     window.markHolidaysDraftDirty(staffName);
     renderIndividualMonthCalendar();
     // 中-4：反選新增嘅告急日一樣要填理由（輸入欄已由資料推導標紅）
     const approved = normalizeDayList(window.state.holidays[staffName]);
-    const shortageAdded = inverted.map(holidayEntryDay).filter(d => holidayStatusForDay(approved, d) === null &&
+    const empInv = (window.state.employees || []).find(e => e && e.name === staffName);
+    const ptFirstDeclare = empInv && normalizeRole(empInv.role) === 'Part-time' &&
+        leaveDeclarationStatus(empInv, window.state.holidays, window.state.pendingApprovals) === 'undeclared';
+    const shortageAdded = ptFirstDeclare ? [] : inverted.map(holidayEntryDay).filter(d => holidayStatusForDay(approved, d) === null &&
         typeof window.isManpowerShortageOnDay === 'function' && window.isManpowerShortageOnDay(d, staffName));
     if (shortageAdded.length && typeof window.showSafeAlert === 'function') {
         window.showSafeAlert('⚠️ 人手告急日要填理由', shortageAdded.join('、') + ' 號人手告急，儲存前必須喺備註欄填寫請假理由。', '⚠️');
@@ -2207,11 +2298,56 @@ function invertIndividualEmployeeHolidays() {
     }
 }
 
+// V12.4.20 不放假：明確申報全月返工（草稿，儲存後寫入 _declarations=no_leave）
+window.declareNoLeave = function() {
+    const staffSelect = document.getElementById('my-month-staff-select');
+    const staffName = staffSelect ? staffSelect.value : null;
+    if (!staffName) return;
+    if (window.state.currentRole === 'none') { window.showSafeAlert('🔒 未登入', '請先登入。', '⚠️'); return; }
+    if (window.state.currentRole === 'employee' && (!window.loggedInEmployeeName || staffName !== window.loggedInEmployeeName)) {
+        window.showSafeAlert('🔒 權限不足', '員工只可以申報自己嘅假期。', '⚠️'); return;
+    }
+    const now = new Date(); const isManager = window.state.currentRole === 'manager';
+    if (!isManager && (window.state.currentYear * 12 + window.state.currentMonth) > (now.getFullYear() * 12 + now.getMonth() + 2)) {
+        window.showSafeAlert('🔒 未開放申報', '員工只可以申報今個月同下個月嘅假期。', '🛡️'); return;
+    }
+    const emp = (window.state.employees || []).find(e => e && e.name === staffName);
+    if (emp && isNoScheduleEmp(emp)) { window.showSafeAlert('⭐ 不排班員工', staffName + ' 係不排班特殊員工，唔使申報假期。', 'ℹ️'); return; }
+    const approved = normalizeDayList(window.state.holidays[staffName]);
+    const pastApproved = isManager ? [] : approved.filter(e => {
+        const d = holidayEntryDay(e);
+        return window.state.currentYear < now.getFullYear() ||
+            (window.state.currentYear === now.getFullYear() && window.state.currentMonth < now.getMonth() + 1) ||
+            (window.state.currentYear === now.getFullYear() && window.state.currentMonth === now.getMonth() + 1 && d < now.getDate());
+    });
+    if (pastApproved.length) {
+        window.showSafeAlert('⚠️ 本月已有過去假期', staffName + ' 本月已有過去日子假期（' + pastApproved.map(holidayEntryDay).join('、') + ' 號），唔可以申報全月不放假；其餘日子照常申報即可。', '⚠️');
+        return;
+    }
+    window.state.localHolidaysDraft[staffName] = isManager ? [] : pastApproved.slice();
+    window.__noLeaveIntent = window.__noLeaveIntent || {};
+    window.__noLeaveIntent[staffName + '|' + window.state.currentYear + '-' + window.state.currentMonth] = true;
+    window.markHolidaysDraftDirty(staffName);
+    renderIndividualMonthCalendar();
+    if (typeof window.showToastMessage === 'function') window.showToastMessage('✅ 已揀全月不放假，記得撳儲存正式記錄。');
+};
+
 // 嚴重-4：放假表顯示草稿狀態（同已批准區分）並可點選（管理員）
 window.toggleHolidayTableDraft = function(name, day) {
     if (!requireManager('修改放假表草稿')) return;
-    // 循環：返工 -> 放假 -> 放假只做預約（預）-> 返工
-    window.state.localHolidaysDraft[name] = cycleHolidayDayStatus(window.state.localHolidaysDraft[name], day).entries;
+    const empT = (window.state.employees || []).find(e => e && e.name === name);
+    const ptUndeclared = empT && normalizeRole(empT.role) === 'Part-time' &&
+        leaveDeclarationStatus(empT, window.state.holidays, window.state.pendingApprovals) === 'undeclared' &&
+        !window.isHolidaysDraftDirty(name);
+    if (ptUndeclared) {
+        // 未申報兼職預設全月休息：第一次撳某日 = 嗰日返工，其餘日子入草稿做休息
+        const total = window.getDaysInMonthFallback(window.state.currentYear, window.state.currentMonth);
+        window.state.localHolidaysDraft[name] = Array.from({length: total}, (_, i) => i + 1).filter(d => d !== day);
+    } else {
+        // 循環：返工 -> 放假 -> 放假只做預約（預）-> 返工
+        window.state.localHolidaysDraft[name] = cycleHolidayDayStatus(window.state.localHolidaysDraft[name], day).entries;
+    }
+    if (window.__noLeaveIntent) delete window.__noLeaveIntent[name + '|' + window.state.currentYear + '-' + window.state.currentMonth];
     window.markHolidaysDraftDirty(name);
     const box = document.getElementById('holiday-scroll-box');
     const scrollLeft = box ? box.scrollLeft : 0;
@@ -2239,10 +2375,13 @@ function renderHolidayTable() {
         let dotsHtml = '';
         const approved = normalizeDayList((window.state.holidays || {})[emp.name]).filter(e => holidayEntryDay(e) <= totalDays);
         const draft = normalizeDayList((window.state.localHolidaysDraft || {})[emp.name]).filter(e => holidayEntryDay(e) <= totalDays);
+        const declSt = leaveDeclarationStatus(emp, window.state.holidays, window.state.pendingApprovals);
+        const ptUndeclaredRow = declSt === 'undeclared' && normalizeRole(emp.role) === 'Part-time' && !window.isHolidaysDraftDirty(emp.name);
         for (let d = 1; d <= totalDays; d++) {
             const aSt = holidayStatusForDay(approved, d);
             const dSt = holidayStatusForDay(draft, d);
             let label = '-', cls = '', title = '返工';
+            if (ptUndeclaredRow) { label = '未'; cls = 'draft-add'; title = '未申報：Part-time 預設休息（撳一下改嗰日返工）'; }
             if (aSt && aSt === dSt) {
                 label = aSt === 'booking_only' ? '預' : '假';
                 cls = aSt === 'booking_only' ? 'booking-only' : 'active';
@@ -2265,7 +2404,11 @@ function renderHolidayTable() {
         }
         const draftNote = JSON.stringify(draft) !== JSON.stringify(approved)
             ? `<span class="count-badge" style="background:#fef3c7;color:#92400e;">草稿 ${draft.length}天</span>` : '';
-        tbody.innerHTML += `<tr><td class="sticky-col"><span class="count-badge">${approved.length}天</span>${draftNote}<b class="holiday-emp-name">${escapeHtml(emp.name)}</b></td>${dotsHtml}</tr>`;
+        const declBadge = declSt === 'undeclared'
+            ? `<span class="count-badge" style="background:#fef3c7;color:#92400e;">未申報</span>`
+            : declSt === 'no_leave' ? `<span class="count-badge" style="background:#ecfdf5;color:#065f46;">不放假</span>` : '';
+        const countTxt = ptUndeclaredRow ? '全月預設休息' : approved.length + '天';
+        tbody.innerHTML += `<tr><td class="sticky-col"><span class="count-badge">${countTxt}</span>${declBadge}${draftNote}<b class="holiday-emp-name">${escapeHtml(emp.name)}</b></td>${dotsHtml}</tr>`;
     });
     tbody.querySelectorAll('.holiday-dot-btn').forEach(btn => {
         btn.addEventListener('click', function() {
@@ -2316,13 +2459,21 @@ function saveHolidayData() {
         Object.keys(draftAll).forEach(name => { window.state.localHolidaysDraft[name] = draftAll[name].slice(); });
     }
     if (!confirm('確定發佈以下放假表變更？（只會更新呢啲員工，唔影響其他人）\n\n' + makeSummary())) return;
-    const writes = changes.map(c => ({
-        path: `${DB_PREFIX}holidays/${monthKey}/${c.name}`, op: 'set', value: c.draftDays, label: c.name + ' 放假表'
-    }));
+    const writes = [];
+    changes.forEach(c => {
+        writes.push({ path: `${DB_PREFIX}holidays/${monthKey}/${c.name}`, op: 'set', value: c.draftDays, label: c.name + ' 放假表' });
+        const declVal = { status: c.draftDays.length ? 'declared' : 'no_leave', updatedAt: Date.now(), by: 'manager' };
+        writes.push({ path: `${DB_PREFIX}holidays/${monthKey}/_declarations/${c.name}`, op: 'set', value: declVal, label: c.name + ' 申報狀態' });
+        c.declVal = declVal;
+    });
     window.cloudWriteMany(writes).then(result => {
         changes.forEach(c => {
             window.state.holidays[c.name] = c.draftDays.slice();
+            window.state.holidays._declarations = window.state.holidays._declarations || {};
+            window.state.holidays._declarations[c.name] = c.declVal;
+            if (window.__noLeaveIntent) delete window.__noLeaveIntent[c.name + '|' + window.state.currentYear + '-' + window.state.currentMonth];
             holidaysDraftBase[c.name] = c.draftDays.slice();
+            holidaysDraftBase._declarations = JSON.parse(JSON.stringify(window.state.holidays._declarations));
             window.clearHolidaysDraftDirty(c.name);
         });
         // 本機鏡像
@@ -2375,6 +2526,9 @@ function renderMonthlyAnalysis() {
     if (lowBody) lowBody.innerHTML = lowStaffHtml || "<tr><td style='text-align:center; padding:10px; color:#9ca3af;'>🙌 本月無美甲師 <= 告急線的日子</td></tr>";
     if (highBody) highBody.innerHTML = highStaffHtml || "<tr><td style='text-align:center; padding:10px; color:#9ca3af;'>📊 本月無美甲師 >= 充沛線的日子</td></tr>";
 
+    const aTitle = document.getElementById('analysis-title-text');
+    if (aTitle) aTitle.innerText = window.state.currentYear + '年' + window.state.currentMonth + '月人手分析';
+    renderUndeclaredLeaveTable();
     renderStaffMonthSummaryTable();
     // 低-1：重繪後重新套用欄位篩選
     applyColumnFilter(window.__analysisFilterMode || 'all');
@@ -2397,6 +2551,15 @@ function applyColumnFilter(mode) {
     });
 }
 
+function renderUndeclaredLeaveTable() {
+    const body = document.getElementById('undeclared-leave-body');
+    if (!body) return;
+    const list = undeclaredLeaveEmployees(window.state.employees, window.state.holidays, window.state.pendingApprovals);
+    body.innerHTML = list.length ? list.map(x =>
+        `<tr><td style="padding:6px 10px; font-weight:bold;">${escapeHtml(x.name)}</td><td style="text-align:center; padding:6px 10px;"><span class="count-badge">${escapeHtml(x.role)}</span></td><td style="text-align:center; padding:6px 10px; color:#92400e; font-weight:bold;">${escapeHtml(x.defaultStatus)}</td></tr>`).join('')
+        : '<tr><td colspan="3" style="text-align:center; padding:10px; color:#065f46; font-weight:bold;">✅ 本月全體員工已申報（包括明確不放假）</td></tr>';
+}
+
 function renderStaffMonthSummaryTable() {
     const summaryBody = document.getElementById('staff-month-summary-body');
     if (!summaryBody) return;
@@ -2414,9 +2577,13 @@ function renderStaffMonthSummaryTable() {
         }));
     }
     (window.state.employees || []).filter(emp => !emp.noSchedule).forEach(emp => {
-        const leaveDays = normalizeDayList((window.state.holidays || {})[emp.name]).filter(e => holidayEntryDay(e) <= totalDays).length; // 只做預約照計放假
+        const eff = effectiveHolidays(window.state.employees, window.state.holidays, window.state.currentYear, window.state.currentMonth, window.state.pendingApprovals);
+        const leaveDays = normalizeDayList(eff[emp.name]).filter(e => holidayEntryDay(e) <= totalDays).length; // 只做預約/未申報兼職預設休息照計
+        const declSt2 = leaveDeclarationStatus(emp, window.state.holidays, window.state.pendingApprovals);
+        const declTxt = declSt2 === 'undeclared' ? ' <span class="count-badge" style="background:#fef3c7;color:#92400e;">未申報</span>'
+            : declSt2 === 'no_leave' ? ' <span class="count-badge" style="background:#ecfdf5;color:#065f46;">不放假</span>' : '';
         const workDays = workedByName[emp.name] || 0;
-        summaryBody.innerHTML += `<tr><td style="padding:6px 10px; font-weight:bold;">${escapeHtml(emp.name)}</td><td style="text-align:center; padding:6px 10px;"><span class="count-badge">${escapeHtml(emp.role)}</span></td><td style="text-align:center; padding:6px 10px; font-weight:bold; color:var(--success);">${workDays} 天</td><td style="text-align:center; padding:6px 10px; font-weight:bold; color:var(--danger);">${leaveDays} 天</td></tr>`;
+        summaryBody.innerHTML += `<tr><td style="padding:6px 10px; font-weight:bold;">${escapeHtml(emp.name)}${declTxt}</td><td style="text-align:center; padding:6px 10px;"><span class="count-badge">${escapeHtml(emp.role)}</span></td><td style="text-align:center; padding:6px 10px; font-weight:bold; color:var(--success);">${workDays} 天</td><td style="text-align:center; padding:6px 10px; font-weight:bold; color:var(--danger);">${leaveDays} 天</td></tr>`;
     });
 }
 
@@ -2863,7 +3030,7 @@ function downloadTimeCapsuleBackup() {
     if (!confirm('⚠️ 備份檔會包含管理員、員工通用同員工個人密碼（明文），任何人攞到檔案都可以睇到。請妥善保存，唔好經 WhatsApp／電郵分享。確定下載？')) return;
     const monthKey = currentMonthKey();
     const backupPackage = {
-        backupVersion: 'V12.4.16-三店測試版',
+        backupVersion: 'V12.4.17-三店測試版',
         backupMonth: monthKey,
         v8_employees: window.state.employees,
         v8_holidays: window.state.holidays,
