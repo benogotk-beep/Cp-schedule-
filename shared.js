@@ -265,10 +265,53 @@ const out = {};
 if (!holidays || typeof holidays !== 'object') return out;
 Object.keys(holidays).forEach(name => {
 const key = normalizeName(name);
+if (key === '_declarations') return;
 if (key) out[key] = normalizeDayList(holidays[name]);
+});
+const decl = normalizeLeaveDeclarations(holidays._declarations);
+if (Object.keys(decl).length) out._declarations = decl;
+return out;
+}
+// V12.4.20 假期申報狀態：_declarations 存喺 holidays/<month> 入面（唔使新增 Firebase 節點/Rules）。
+// status: 'declared'（已申報假期）| 'no_leave'（明確全月不放假）；無記錄+無假期+無待審 = 未申報。
+// 未申報預設：Part-time 全月休息、Full-time/學徒全月返工；特殊不排班員工唔受影響。
+function normalizeLeaveDeclarations(raw){
+const out={};
+if(!raw||typeof raw!=='object')return out;
+Object.keys(raw).forEach(name=>{
+const key=normalizeName(name); if(!key||key.charAt(0)==='_')return;
+const v=raw[name]; const status=(v&&typeof v==='object')?String(v.status||''):String(v||'');
+if(status==='declared'||status==='no_leave')out[key]={status,updatedAt:(v&&v.updatedAt)||null,by:(v&&v.by)||''};
 });
 return out;
 }
+function leaveDeclarationStatus(emp,holidaysInput,pendingInput){
+if(!emp||isNoScheduleEmployee(emp))return 'excluded';
+const name=normalizeName(emp.name); const holidays=normalizeHolidays(holidaysInput);
+const explicit=(holidays._declarations||{})[name];
+if(explicit)return explicit.status;
+if(normalizeDayList(holidays[name]).length)return 'declared';
+const pend=pendingInput?(Array.isArray(pendingInput)?pendingInput:Object.values(pendingInput)):[];
+if(pend.some(x=>x&&normalizeName(x.name)===name))return 'declared';
+return 'undeclared';
+}
+function effectiveHolidays(employees,holidaysInput,year,month,pendingInput){
+const out=normalizeHolidays(holidaysInput);
+const totalDays=new Date(year,month,0).getDate();
+(employees||[]).forEach(emp=>{
+if(!emp||isNoScheduleEmployee(emp))return;
+const name=normalizeName(emp.name); if(!name)return;
+if(leaveDeclarationStatus(emp,out,pendingInput)!=='undeclared')return;
+if(normalizeRole(emp.role)==='Part-time')out[name]=Array.from({length:totalDays},(_,i)=>i+1);
+else if(!out[name])out[name]=[];
+});
+return out;
+}
+function undeclaredLeaveEmployees(employees,holidaysInput,pendingInput){
+return (employees||[]).filter(emp=>emp&&!isNoScheduleEmployee(emp)&&leaveDeclarationStatus(emp,holidaysInput,pendingInput)==='undeclared')
+.map(emp=>({name:normalizeName(emp.name),role:normalizeRole(emp.role),defaultStatus:normalizeRole(emp.role)==='Part-time'?'全月預設休息':'全月預設返工'}));
+}
+
 function normalizeTimesString(times) {
 const seen = {};
 const out = [];
@@ -578,8 +621,8 @@ function bookingConflictWarnings(report, employeesInput, holidaysInput, bookings
     const warnings = [];
     const employees = migrateEmployees(employeesInput || []);
     const byName = {}; employees.forEach(e => byName[e.name] = e);
-    const holidays = normalizeHolidays(holidaysInput);
     const p = parseDate(dateStr);
+    const holidays = p ? effectiveHolidays(employees, holidaysInput, p.year, p.month) : normalizeHolidays(holidaysInput);
     const cons = bookingConstraintsForDay(bookingsInput, dateStr);
     const slotByName = {};
     ALL_SHOPS.forEach(shop => (report && report[shop] || []).forEach(slot => {
@@ -659,7 +702,7 @@ function assignShopTechShifts(techs, shop, isSun, warnings, constraints) {
 function calculateAutoSchedule(year, month, dayNumber, employees, holidaysInput, bookingsInput) {
     const warnings = [];
     const isSun = new Date(year, month - 1, dayNumber).getDay() === 0;
-    const holidays = normalizeHolidays(holidaysInput);
+    const holidays = effectiveHolidays(employees, holidaysInput, year, month);
 
     const seenNames = {};
     const activeStaff = (employees || []).filter(e => {
@@ -987,7 +1030,7 @@ function validateServiceSelection(serviceIds,settings){
 function computeSchedule(dateStr, employeesInput, holidaysInput, overridesInput, bookingsInput) {
   const p=parseDate(dateStr); if(!p) return {date:dateStr,assignments:[],report:{F79A:[],G2:[],G38A:[]},warnings:['日期格式唔啱']};
   const employees=migrateEmployees(employeesInput); const byName={}; employees.forEach(e=>byName[e.name]=e);
-  const holidays=normalizeHolidays(holidaysInput);
+  const holidays=effectiveHolidays(employees,holidaysInput,p.year,p.month);
   const overrideDay=overridesInput&&overridesInput[p.dayKey];
   let report,warnings=[],source='auto';
   if(overrideDay){ report=migrateDayOverride(overrideDay); source='override'; warnings=bookingConflictWarnings(report, employees, holidays, bookingsInput, dateStr); }
@@ -1080,7 +1123,7 @@ function validateCandidate(context,candidate,excludeId){
   const emp=migrateEmployees(context.employees).find(e=>e.name===normalizeName(candidate.staffName));
   // V12.4.5 放假只做預約：指定預約可以照接（營業時間內、同一間店），
   // 但系統自動分配（autoAssign）永遠唔揀佢；照計放假、唔入常規人數。
-  const leaveStatus=holidayStatusForDay(normalizeHolidays(context.holidays)[normalizeName(candidate.staffName)],p.day);
+  const leaveStatus=holidayStatusForDay(effectiveHolidays(context.employees,context.holidays,p.year,p.month)[normalizeName(candidate.staffName)],p.day);
   const bookingOnly=leaveStatus==='booking_only';
   const noSchedule=isNoScheduleEmployee(emp||candidate.staffName);
   const assignmentMode=assignmentModeOf(candidate);
@@ -1192,7 +1235,7 @@ function findAvailableSlots(context,options){
     // 指定師傅嗰日放假只做預約：營業時間內可以指定預約；系統分配（auto）唔會出現佢
     const empBO=byName[options.staffName];
     const pBO=parseDate(options.date);
-    if(empBO&&pBO&&holidayStatusForDay(normalizeHolidays(context.holidays)[empBO.name],pBO.day)==='booking_only'
+    if(empBO&&pBO&&holidayStatusForDay(effectiveHolidays(context.employees,context.holidays,pBO.year,pBO.month)[empBO.name],pBO.day)==='booking_only'
       &&!candidates.some(a=>a.name===empBO.name)){
       candidates.push({name:empBO.name,role:empBO.role,shop:options.shop,start:settings.openTime,exists:true,onLeave:true,leaveStatus:'booking_only',bookingOnly:true});
     }
@@ -1831,7 +1874,7 @@ function resolveReminderBookings(items, context){
         else {
           skillAssignmentWarnings(emp,b.serviceIds,settings,{assignmentMode:'manual'}).forEach(w=>warnings.push('⚠️ 技能提示：'+w));
           const pB = parseDate(b.date);
-          const leaveStatus = pB ? holidayStatusForDay(normalizeHolidays(context.holidays)[b.staffName], pB.day) : null;
+          const leaveStatus = pB ? holidayStatusForDay(effectiveHolidays(employees,context.holidays,pB.year,pB.month)[b.staffName], pB.day) : null;
           if(leaveStatus==='booking_only'){
             // 放假只做預約：指定預約照入，唔出放假警告；分店跟當日已有指定預約，
             // 無就跟師傅首選可去店舖（提醒文字無寫分店，要 flag 確認）
@@ -1934,7 +1977,7 @@ function formatLeaveBookingConflicts(conflicts,limit){
 }
 
 global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,DEFAULT_BOOKING_SETTINGS,DEFAULT_SERVICES,SPECIAL_STAFF,specialStaffInfo,isNoScheduleEmployee,specialBookingWindows,
- migrateShopName,migratePShops,eligibleShops,normalizeName,normalizeRole,normalizeHolidays,normalizeDayList,holidayEntryDay,isBookingOnlyEntry,holidayStatusForDay,isLeaveDay,isBookingOnlyDay,holidayDays,setHolidayDayStatus,cycleHolidayDayStatus,bookingOnlyWindows,normalizeTimesString,migrateEmployees,
+ migrateShopName,migratePShops,eligibleShops,normalizeName,normalizeRole,normalizeHolidays,normalizeLeaveDeclarations,leaveDeclarationStatus,effectiveHolidays,undeclaredLeaveEmployees,normalizeDayList,holidayEntryDay,isBookingOnlyEntry,holidayStatusForDay,isLeaveDay,isBookingOnlyDay,holidayDays,setHolidayDayStatus,cycleHolidayDayStatus,bookingOnlyWindows,normalizeTimesString,migrateEmployees,
  migrateDayOverride,escapeHtml,computeTechTargets,parseEmployeeTimes,timeToMinutes,minsToTime,extractTime,parseDate,formatDate,addDays,
  mergeSettings,servicesWithSettings,serviceDuration,employeeCanDo,SKILL_CATEGORIES,SKILL_LABELS,SKILL_SYNONYMS,DEFAULT_LASH_STAFF,DEFAULT_BROWS_STAFF,normalizeSkillToken,normalizeSkillsInputShared,defaultSkillsForEmployee,employeeSkills,formatSkills,serviceCategories,missingSkillCategories,skillAssignmentWarnings,recommendBookingAssignees,computeSchedule,flattenBookings,normalizeStatus,isActiveBooking,
  validateCandidate,findAvailableSlots,summarizeBookingsByShop,bookingRecord,createBookingAtomic,updateBookingStatus,
