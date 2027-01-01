@@ -1650,11 +1650,11 @@ function buildProductionImport(source, currentTestSettings, currentTestEmployees
 const UNASSIGNED_STAFF = '待安排';
 // 師傅別名表（可擴充）：提醒文字常見同音字/串法 → 員工正名。
 // 英文正名別名一律當指定師傅；條件別名（橙橙→澄澄，Chan 2026-12-28 確認；
-// Sunny→珍，Chan 2026-12-29 確認）只喺無其他指定師傅時先當師傅，
+// Sunny→珍，Chan 2026-12-29 確認；Mandy→Mandy婷，Chan 2027-01-01 確認）只喺無其他指定師傅時先當師傅，
 // 避免標題已有指定師傅時搶走真係叫嗰個名嘅客人。
 const REMINDER_TECH_ALIASES = { luica:'Lucia', lucia:'Lucia', alice:'ALICE', cici:'Cici', tt:'TT', ruby:'RUBY', jackie:'Jackie', amy:'AMY' };
 const REMINDER_TECH_ALIASES_ZH = { '橙橙':'澄澄' };
-const REMINDER_TECH_ALIASES_CONDITIONAL = { '橙橙':'澄澄', sunny:'珍', ling:'阿靈', '靈':'阿靈', '妹妹':'巧' };
+const REMINDER_TECH_ALIASES_CONDITIONAL = { '橙橙':'澄澄', sunny:'珍', mandy:'Mandy婷', ling:'阿靈', '靈':'阿靈', '妹妹':'巧' };
 // 特殊員工名要小心解析：阿靈明確；小月/巧可能係客人，靠語境判斷（見 parseReminderItem）
 const SPECIAL_AMBIGUOUS_NAMES = ['小月','巧'];
 function reminderSourceKey(item, suffix){
@@ -1712,7 +1712,7 @@ function parseReminderItem(item, employeesInput, settings){
   });
   const appliedConditionalAliases = [];
   Object.keys(REMINDER_TECH_ALIASES_CONDITIONAL).forEach(alias=>{
-    const present = /[A-Za-z]/.test(alias) ? new RegExp('\\b'+alias.toLowerCase()+'\\b').test(lower) : title.includes(alias);
+    const present = /[A-Za-z]/.test(alias) ? new RegExp('(?<![a-z])'+alias.toLowerCase()+'(?![a-z])').test(lower) : title.includes(alias);
     if(!present) return;
     if(found.length) return; // 已有其他指定師傅：別名當客人名字保留，唔搶
     const canon = REMINDER_TECH_ALIASES_CONDITIONAL[alias];
