@@ -1,5 +1,5 @@
 /**
- * 水晶閣 V12.4.16-三店測試版共用核心（shared-test.js）
+ * 水晶閣 V12.4.17-三店測試版共用核心（shared-test.js）
  * 排班 / 預約 / 後台三頁共用同一套：店舖、服務、排班推算、空檔判斷、預約正規化。
  * 🧪 測試隔離：所有路徑只用 v12test_；正式上架時先按 README 改前綴同檔名。
  */
@@ -62,7 +62,7 @@ const SKILL_SYNONYMS = { nail:'nail', nails:'nail', '美甲':'nail', '指甲':'n
   brows:'brows', brow:'brows', eyebrow:'brows', '紋繡':'brows', '紋眉':'brows', '霧眉':'brows', '眉毛':'brows', '眉':'brows' };
 const DEFAULT_LASH_STAFF = ['AMY','慧嫻','妙妙','阿平'];
 const DEFAULT_BROWS_STAFF = ['文君','慧嫻'];
-// V12.4.16 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
+// V12.4.17 特殊員工（Chan 2026-12-30）：唔入常規排班、唔計 3:6:6、系統唔自動派，
 // 只接客人/管理員指定預約。阿靈（老闆）、巧（主要招待）技能未確認，暫定三項都可指定；
 // 小月係專門紋眉，只設定 brows，其他服務會出技能警告（管理員確認先可手動派）。
 const SPECIAL_STAFF = {
@@ -1421,6 +1421,21 @@ function mergeProfileRecords(a,b){
   });
   return out;
 }
+// WhatsApp 聯絡人顯示名解析備註（Chan 2026-12-31 更正）：
+// 「450」係眼睫毛價錢，唔係師傅名；「茉莉」係已離職好耐嘅前員工，
+// 只可保留作歷史紀錄，唔可當現行指定師傅，亦唔加入現職名單。
+const FORMER_STAFF_NOTES = { '茉莉':'前員工，已離職' };
+function normalizeFormerStaffText(value){
+  let text=String(value==null?'':value);
+  if(!text.includes('茉莉'))return text;
+  text=text
+    .replace(/最近([^；;]*?)指定茉莉/g,'最近$1紀錄曾提及前員工茉莉（已離職，非現行指定）')
+    .replace(/睫毛450指定茉莉/g,'睫毛價錢450；歷史曾指定前員工茉莉（已離職，非現行指定）')
+    .replace(/指定茉莉/g,'歷史曾指定前員工茉莉（已離職，非現行指定）');
+  if(text.includes('茉莉')&&!text.includes('前員工茉莉'))
+    text=text.replace(/茉莉/g,'前員工茉莉（已離職）');
+  return text;
+}
 // 單一 profile 內容清理：文字截長數字串；fullPhone 保留完整（CRM 專用），
 // 其他 phone 類欄位只留頭5位。fullPhone 無效就剔除，唔留半截號碼。
 function scrubProfileRecord(rec){
@@ -1432,6 +1447,21 @@ function scrubProfileRecord(rec){
     else if(typeof v==='string')out[k]=scrubLongDigits(v);
     else out[k]=v;
   });
+  // 450 係睫毛價錢，唔可入師傅欄；茉莉係前員工，只留歷史，唔作現行指定。
+  ['lastTeacher','preferredTeacher','teacher','staffName'].forEach(k=>{
+    if(typeof out[k]!=='string')return;
+    const teacher=out[k].trim();
+    if(teacher==='450'||teacher==='茉莉')delete out[k];
+    else out[k]=normalizeFormerStaffText(out[k]);
+  });
+  ['preferredStyle','traits','notes','remarks'].forEach(k=>{
+    if(typeof out[k]==='string')out[k]=normalizeFormerStaffText(out[k]);
+  });
+  const mentionsFormerStaff=Object.values(out).some(v=>typeof v==='string'&&v.includes('茉莉'));
+  if(mentionsFormerStaff){
+    out.formerTeacher='茉莉（前員工，已離職）';
+    out.formerTeacherNote='450係眼睫毛價錢，唔係師傅；茉莉只作歷史紀錄，非現行指定師傅';
+  }
   // phone 欄位本身填咗完整號碼時，順手抽去 fullPhone（匯入相容），phone 只留頭5位
   if(!out.fullPhone){const f=normalizeFullPhone((rec||{}).phone);if(f)out.fullPhone=f;}
   return out;
@@ -1620,11 +1650,11 @@ function buildProductionImport(source, currentTestSettings, currentTestEmployees
 const UNASSIGNED_STAFF = '待安排';
 // 師傅別名表（可擴充）：提醒文字常見同音字/串法 → 員工正名。
 // 英文正名別名一律當指定師傅；條件別名（橙橙→澄澄，Chan 2026-12-28 確認；
-// Sunny→珍，Chan 2026-12-29 確認）只喺無其他指定師傅時先當師傅，
+// Sunny→珍，Chan 2026-12-29 確認；Mandy→Mandy婷，Chan 2027-01-01 確認）只喺無其他指定師傅時先當師傅，
 // 避免標題已有指定師傅時搶走真係叫嗰個名嘅客人。
 const REMINDER_TECH_ALIASES = { luica:'Lucia', lucia:'Lucia', alice:'ALICE', cici:'Cici', tt:'TT', ruby:'RUBY', jackie:'Jackie', amy:'AMY' };
 const REMINDER_TECH_ALIASES_ZH = { '橙橙':'澄澄' };
-const REMINDER_TECH_ALIASES_CONDITIONAL = { '橙橙':'澄澄', sunny:'珍', ling:'阿靈', '靈':'阿靈', '妹妹':'巧' };
+const REMINDER_TECH_ALIASES_CONDITIONAL = { '橙橙':'澄澄', sunny:'珍', mandy:'Mandy婷', ling:'阿靈', '靈':'阿靈', '妹妹':'巧' };
 // 特殊員工名要小心解析：阿靈明確；小月/巧可能係客人，靠語境判斷（見 parseReminderItem）
 const SPECIAL_AMBIGUOUS_NAMES = ['小月','巧'];
 function reminderSourceKey(item, suffix){
@@ -1682,7 +1712,7 @@ function parseReminderItem(item, employeesInput, settings){
   });
   const appliedConditionalAliases = [];
   Object.keys(REMINDER_TECH_ALIASES_CONDITIONAL).forEach(alias=>{
-    const present = /[A-Za-z]/.test(alias) ? new RegExp('\\b'+alias.toLowerCase()+'\\b').test(lower) : title.includes(alias);
+    const present = /[A-Za-z]/.test(alias) ? new RegExp('(?<![a-z])'+alias.toLowerCase()+'(?![a-z])').test(lower) : title.includes(alias);
     if(!present) return;
     if(found.length) return; // 已有其他指定師傅：別名當客人名字保留，唔搶
     const canon = REMINDER_TECH_ALIASES_CONDITIONAL[alias];
@@ -1911,6 +1941,6 @@ global.CPShared={DB_PREFIX,ALL_SHOPS,SHOP_TECH_TARGETS,SHOP_APPRENTICE_TARGETS,D
  hkTodayStr,hkNowParts,hkDateTimeMs,normalizePhone,displayPhone,normalizeFullPhone,hasFullPhone,scrubLongDigits,isValidHKPhone,normalizeWhatsAppNumber,validateServiceSelection,isExcludedBooking,
  confirmBookingAtomic,cancelBookingAtomic,transitionBookingAtomic,UNASSIGNED_STAFF,parseReminderItem,resolveReminderBookings,importReminderBookings,
  SESSION_KEY,SESSION_TTL_MS,ADMIN_FLAG_KEY,saveLoginSession,loadLoginSession,clearLoginSession,isSecretKey,stripSecretsDeep,buildProductionImport,
- leaveBookingConflicts,formatLeaveBookingConflicts,movementGapWarnings,customerOverlapWarnings,isSimultaneousBooking,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,buildCrmImport,importCrmProfiles,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
+ leaveBookingConflicts,formatLeaveBookingConflicts,movementGapWarnings,customerOverlapWarnings,isSimultaneousBooking,FORMER_STAFF_NOTES,normalizeFormerStaffText,mergeProfileRecords,scrubProfileRecord,cleanProfilesNode,cleanBookingsNode,buildCrmImport,importCrmProfiles,planPhoneCleanup,runPhoneCleanup,bookingConstraintsForDay,bookingConflictWarnings};
 if(typeof module!=='undefined'&&module.exports)module.exports=global.CPShared;
 })(typeof window!=='undefined'?window:globalThis);
